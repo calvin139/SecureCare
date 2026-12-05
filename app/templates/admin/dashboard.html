@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Admin Overview{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Administrator Security &amp; Operations Panel</h1>
+    <p class="text-sm text-slate-500">Least-privilege governance: manage accounts and audit trails without decrypting clinical PHI.</p>
+  </div>
+  <div class="flex items-center gap-2">
+    <a href="/admin/users" class="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium">Manage Users</a>
+    <a href="/admin/audit-logs" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium">Security Audit Logs</a>
+  </div>
+</div>
+
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+    <p class="text-xs font-medium text-slate-500 uppercase">Users</p>
+    <p class="mt-2 text-3xl font-bold text-slate-900">{{ stats.total_users }}</p>
+    <p class="mt-1 text-xs text-slate-500">{{ stats.patient_count }} patients &middot; {{ stats.doctor_count }} doctors</p>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+    <p class="text-xs font-medium text-slate-500 uppercase">Locked Accounts</p>
+    <p class="mt-2 text-3xl font-bold {% if stats.locked_accounts > 0 %}text-rose-600{% else %}text-emerald-600{% endif %}">
+      {{ stats.locked_accounts }}
+    </p>
+    <p class="mt-1 text-xs text-slate-500">5-attempt brute-force threshold</p>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+    <p class="text-xs font-medium text-slate-500 uppercase">Encrypted EMRs</p>
+    <p class="mt-2 text-3xl font-bold text-teal-600">{{ stats.encrypted_record_count }}</p>
+    <p class="mt-1 text-xs text-slate-500">AES-256-GCM at rest</p>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+    <p class="text-xs font-medium text-slate-500 uppercase">Blocked Attacks</p>
+    <p class="mt-2 text-3xl font-bold {% if stats.blocked_attacks_count > 0 %}text-amber-600{% else %}text-slate-900{% endif %}">
+      {{ stats.blocked_attacks_count }}
+    </p>
+    <p class="mt-1 text-xs text-slate-500">{{ stats.critical_events_count }} critical security events</p>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+  <section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="font-semibold text-slate-900">Recent Security Alerts</h2>
+      <a href="/admin/audit-logs" class="text-xs font-medium text-teal-600 hover:text-teal-700">View all logs &rarr;</a>
+    </div>
+    {% if recent_alerts %}
+      <div class="divide-y divide-slate-100">
+        {% for log in recent_alerts %}
+        <div class="p-4 text-xs flex items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded font-semibold uppercase
+                {% if log.severity == 'CRITICAL' %}bg-rose-100 text-rose-800
+                {% else %}bg-amber-100 text-amber-800{% endif %}">
+                {{ log.severity }}
+              </span>
+              <span class="font-mono font-semibold text-slate-900">{{ log.event_type }}</span>
+            </div>
+            <p class="mt-1 text-slate-600">{{ log.details }}</p>
+            <p class="mt-0.5 text-slate-400">{{ log.actor_email or 'anonymous' }} &middot; {{ log.ip_address }} &middot; {{ log.timestamp|format_utc }}</p>
+          </div>
+          <span class="shrink-0 font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-700">{{ log.status }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="p-8 text-center text-sm text-slate-500">No warning or critical alerts recorded yet.</div>
+    {% endif %}
+  </section>
+
+  <section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h2 class="font-semibold text-slate-900">Appointments Metadata</h2>
+        <p class="text-xs text-slate-500">Scheduling overview only (clinical EMRs remain inaccessible to Admin).</p>
+      </div>
+      <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ stats.appointment_count }} total</span>
+    </div>
+    {% if recent_appointments %}
+      <div class="divide-y divide-slate-100">
+        {% for appt in recent_appointments %}
+        <div class="p-4 text-xs flex items-center justify-between gap-3">
+          <div>
+            <p class="font-semibold text-slate-900">Appt #{{ appt.id }} &middot; {{ appt.patient.full_name }} &rarr; Dr. {{ appt.doctor.full_name }}</p>
+            <p class="text-slate-500 mt-0.5">{{ appt.appointment_time|format_utc }}</p>
+          </div>
+          <span class="uppercase font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">{{ appt.status }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="p-8 text-center text-sm text-slate-500">No appointments in database.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

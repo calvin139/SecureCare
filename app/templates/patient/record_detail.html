@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Medical Record #{{ record.id }}{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6">
+  <div class="bg-white rounded-xl border border-slate-200 shadow-xs p-6 sm:p-8">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <a href="/patient/dashboard" class="text-xs font-medium text-teal-600 hover:text-teal-700">&larr; Back to Patient Portal</a>
+        <h1 class="mt-2 text-2xl font-bold text-slate-900">Electronic Medical Record #{{ record.id }}</h1>
+        <p class="text-xs text-slate-500 mt-0.5">
+          Attending Physician: Dr. {{ record.doctor.full_name }} &middot; Created {{ record.created_at|format_utc }}
+        </p>
+      </div>
+      <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+        AES-256-GCM Decrypted
+      </span>
+    </div>
+
+    <div class="space-y-5">
+      <div class="rounded-lg bg-slate-50 border border-slate-200 p-4">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Diagnosis</h2>
+        <p class="mt-1.5 text-sm text-slate-900 whitespace-pre-line">{{ decrypted.diagnosis }}</p>
+      </div>
+
+      <div class="rounded-lg bg-slate-50 border border-slate-200 p-4">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Prescription</h2>
+        <p class="mt-1.5 text-sm text-slate-900 whitespace-pre-line">{{ decrypted.prescription }}</p>
+      </div>
+
+      {% if decrypted.clinical_notes %}
+      <div class="rounded-lg bg-slate-50 border border-slate-200 p-4">
+        <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Clinical Notes</h2>
+        <p class="mt-1.5 text-sm text-slate-900 whitespace-pre-line">{{ decrypted.clinical_notes }}</p>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="bg-slate-900 text-slate-200 rounded-xl p-5 text-xs space-y-2">
+    <p class="font-semibold text-teal-300">Database Storage Proof (AES-256-GCM Ciphertext in SQLite)</p>
+    <p class="text-slate-400">Stored with 96-bit random nonce + GCM authentication tag bound to patient:{{ record.patient_id }}:</p>
+    <p class="font-mono break-all text-slate-300 bg-slate-800 p-2.5 rounded">diagnosis_encrypted = {{ record.diagnosis_encrypted[:84] }}...</p>
+    <p class="font-mono break-all text-slate-300 bg-slate-800 p-2.5 rounded">prescription_encrypted = {{ record.prescription_encrypted[:84] }}...</p>
+  </div>
+</div>
+{% endblock %}

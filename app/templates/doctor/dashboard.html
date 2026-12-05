@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Doctor Portal{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Doctor Portal</h1>
+    <p class="text-sm text-slate-500">
+      Dr. {{ current_user.full_name }}{% if current_user.specialty %} &middot; {{ current_user.specialty }}{% endif %}.
+      Showing only appointments and EMRs assigned to you.
+    </p>
+  </div>
+  <span class="inline-flex items-center px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 text-xs font-medium">
+    Anti-IDOR + AES-256-GCM Active
+  </span>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+  <section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <h2 class="font-semibold text-slate-900">Assigned Appointments</h2>
+      <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ appointments|length }} total</span>
+    </div>
+
+    {% if appointments %}
+      <div class="divide-y divide-slate-100">
+        {% for appt in appointments %}
+        <div class="p-5 hover:bg-slate-50/70 transition">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-sm font-semibold text-slate-900">
+                {{ appt.patient.full_name }}
+                <span class="text-xs font-normal text-slate-500">(#{{ appt.patient_id }})</span>
+              </p>
+              <p class="text-xs text-slate-500 mt-0.5">{{ appt.appointment_time|format_utc }}</p>
+              <p class="text-sm text-slate-700 mt-2">{{ appt.reason }}</p>
+            </div>
+            <span class="shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full uppercase
+              {% if appt.status == 'confirmed' %}bg-sky-100 text-sky-700
+              {% elif appt.status == 'completed' %}bg-emerald-100 text-emerald-700
+              {% elif appt.status == 'cancelled' %}bg-rose-100 text-rose-700
+              {% else %}bg-amber-100 text-amber-800{% endif %}">
+              {{ appt.status }}
+            </span>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            <a href="/appointments/{{ appt.id }}" class="px-2.5 py-1 rounded border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium">
+              Open Case
+            </a>
+            {% if appt.medical_record %}
+              <a href="/records/{{ appt.medical_record.id }}" class="px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-medium">
+                View EMR #{{ appt.medical_record.id }}
+              </a>
+              <a href="/records/{{ appt.medical_record.id }}/edit" class="px-2.5 py-1 rounded bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 font-medium">
+                Edit EMR
+              </a>
+            {% elif appt.status != 'cancelled' %}
+              <a href="/doctor/appointments/{{ appt.id }}/record/new" class="px-2.5 py-1 rounded bg-teal-600 text-white hover:bg-teal-700 font-medium">
+                + Write Encrypted EMR
+              </a>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="p-8 text-center text-sm text-slate-500">No appointments assigned to you.</div>
+    {% endif %}
+  </section>
+
+  <section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h2 class="font-semibold text-slate-900">Patient EMRs (Decrypted)</h2>
+        <p class="text-xs text-slate-500">Only records authored for your patients are shown.</p>
+      </div>
+      <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">{{ records|length }} records</span>
+    </div>
+
+    {% if records %}
+      <div class="divide-y divide-slate-100">
+        {% for rec in records %}
+        <div class="p-5 hover:bg-slate-50/70 transition">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="text-xs text-slate-500">Record #{{ rec.id }} &middot; Patient: <span class="font-medium text-slate-700">{{ rec.patient_name }}</span></p>
+              <p class="text-sm font-semibold text-slate-900 mt-1">{{ rec.diagnosis }}</p>
+              <p class="text-xs text-slate-600 mt-1"><span class="font-medium">Rx:</span> {{ rec.prescription }}</p>
+            </div>
+            <div class="flex flex-col gap-1.5 shrink-0 text-xs">
+              <a href="/records/{{ rec.id }}" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 font-medium text-center">View</a>
+              <a href="/records/{{ rec.id }}/edit" class="px-3 py-1 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 font-medium text-center">Edit</a>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="p-8 text-center text-sm text-slate-500">No medical records created yet.</div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

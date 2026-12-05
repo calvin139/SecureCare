@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Security Audit Logs{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+  <div>
+    <a href="/admin/dashboard" class="text-xs font-medium text-teal-600 hover:text-teal-700">&larr; Back to Admin Overview</a>
+    <h1 class="mt-1 text-2xl font-bold text-slate-900">Security Audit Logs Dashboard</h1>
+    <p class="text-sm text-slate-500">Immutable append-only trail of authentication, 2FA, encryption, RBAC, IDOR, and XSS events.</p>
+  </div>
+  <a
+    href="/admin/audit-logs/export?severity={{ filters.severity }}&event_type={{ filters.event_type }}&status_filter={{ filters.status_filter }}&q={{ filters.q }}"
+    class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium transition"
+  >
+    Export CSV Report
+  </a>
+</div>
+
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+    <p class="text-xs font-medium text-slate-500 uppercase">Total Events</p>
+    <p class="mt-1 text-2xl font-bold text-slate-900">{{ kpi.total }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+    <p class="text-xs font-medium text-slate-500 uppercase">Critical Alerts</p>
+    <p class="mt-1 text-2xl font-bold text-rose-600">{{ kpi.critical }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+    <p class="text-xs font-medium text-slate-500 uppercase">Blocked Actions</p>
+    <p class="mt-1 text-2xl font-bold text-amber-600">{{ kpi.blocked }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+    <p class="text-xs font-medium text-slate-500 uppercase">Failed Logins</p>
+    <p class="mt-1 text-2xl font-bold text-slate-900">{{ kpi.failed_logins }}</p>
+  </div>
+</div>
+
+<form method="get" action="/admin/audit-logs" class="bg-white rounded-xl border border-slate-200 p-4 mb-6 shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end text-xs">
+  <div>
+    <label for="severity" class="block font-medium text-slate-700 mb-1">Severity</label>
+    <select id="severity" name="severity" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+      <option value="">All Severities</option>
+      <option value="INFO" {% if filters.severity == 'INFO' %}selected{% endif %}>INFO</option>
+      <option value="WARNING" {% if filters.severity == 'WARNING' %}selected{% endif %}>WARNING</option>
+      <option value="CRITICAL" {% if filters.severity == 'CRITICAL' %}selected{% endif %}>CRITICAL</option>
+    </select>
+  </div>
+
+  <div>
+    <label for="status_filter" class="block font-medium text-slate-700 mb-1">Outcome Status</label>
+    <select id="status_filter" name="status_filter" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+      <option value="">All Statuses</option>
+      <option value="SUCCESS" {% if filters.status_filter == 'SUCCESS' %}selected{% endif %}>SUCCESS</option>
+      <option value="FAILURE" {% if filters.status_filter == 'FAILURE' %}selected{% endif %}>FAILURE</option>
+      <option value="BLOCKED" {% if filters.status_filter == 'BLOCKED' %}selected{% endif %}>BLOCKED</option>
+    </select>
+  </div>
+
+  <div>
+    <label for="event_type" class="block font-medium text-slate-700 mb-1">Event Type</label>
+    <select id="event_type" name="event_type" class="w-full rounded-lg border border-slate-300 px-3 py-2 bg-white">
+      <option value="">All Event Types</option>
+      {% for evt in distinct_events %}
+        <option value="{{ evt }}" {% if filters.event_type == evt %}selected{% endif %}>{{ evt }}</option>
+      {% endfor %}
+    </select>
+  </div>
+
+  <div>
+    <label for="q" class="block font-medium text-slate-700 mb-1">Keyword Search</label>
+    <input id="q" name="q" type="text" value="{{ filters.q }}" placeholder="Email, resource, IP, details..." class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+  </div>
+
+  <div class="flex gap-2">
+    <button type="submit" class="flex-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium py-2 px-3 cursor-pointer">
+      Filter
+    </button>
+    <a href="/admin/audit-logs" class="rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 font-medium py-2 px-3">
+      Reset
+    </a>
+  </div>
+</form>
+
+<div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+  <div class="overflow-x-auto">
+    <table class="min-w-full divide-y divide-slate-200 text-xs">
+      <thead class="bg-slate-900 text-slate-200 uppercase text-[11px]">
+        <tr>
+          <th class="px-4 py-3 text-left">Timestamp (UTC)</th>
+          <th class="px-4 py-3 text-left">Severity</th>
+          <th class="px-4 py-3 text-left">Event</th>
+          <th class="px-4 py-3 text-left">Status</th>
+          <th class="px-4 py-3 text-left">Actor</th>
+          <th class="px-4 py-3 text-left">Target</th>
+          <th class="px-4 py-3 text-left">IP</th>
+          <th class="px-4 py-3 text-left">Details</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% if logs %}
+          {% for log in logs %}
+          <tr class="hover:bg-slate-50/80 {% if log.severity == 'CRITICAL' %}bg-rose-50/30{% endif %}">
+            <td class="px-4 py-3 whitespace-nowrap font-mono text-[11px] text-slate-500">{{ log.timestamp|format_utc }}</td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded font-semibold uppercase text-[11px]
+                {% if log.severity == 'CRITICAL' %}bg-rose-100 text-rose-800
+                {% elif log.severity == 'WARNING' %}bg-amber-100 text-amber-800
+                {% else %}bg-sky-100 text-sky-800{% endif %}">
+                {{ log.severity }}
+              </span>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap font-mono font-semibold text-slate-900">{{ log.event_type }}</td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded font-medium text-[11px]
+                {% if log.status == 'BLOCKED' %}bg-rose-50 text-rose-700 border border-rose-200
+                {% elif log.status == 'FAILURE' %}bg-amber-50 text-amber-700 border border-amber-200
+                {% else %}bg-emerald-50 text-emerald-700 border border-emerald-200{% endif %}">
+                {{ log.status }}
+              </span>
+            </td>
+            <td class="px-4 py-3">
+              <p class="font-medium text-slate-800">{{ log.actor_email or 'anonymous' }}</p>
+              {% if log.actor_role %}
+                <p class="text-[11px] uppercase text-slate-400">{{ log.actor_role }}</p>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">{{ log.target_resource or '—' }}</td>
+            <td class="px-4 py-3 font-mono text-slate-500 whitespace-nowrap">{{ log.ip_address or '—' }}</td>
+            <td class="px-4 py-3 text-slate-700 max-w-md">{{ log.details or '—' }}</td>
+          </tr>
+          {% endfor %}
+        {% else %}
+          <tr>
+            <td colspan="8" class="px-4 py-8 text-center text-slate-500">No audit log events match the selected filters.</td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

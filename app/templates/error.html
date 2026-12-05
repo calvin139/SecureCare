@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ error_title }}{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto bg-white rounded-xl border border-rose-200 shadow-sm p-8 mt-8 text-center">
+  <div class="mx-auto h-14 w-14 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-xl">
+    {{ status_code }}
+  </div>
+  <h1 class="mt-4 text-2xl font-bold text-slate-900">{{ error_title }}</h1>
+  <p class="mt-2 text-sm text-slate-600">{{ error_detail }}</p>
+
+  {% if status_code == 403 %}
+  <div class="mt-4 rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
+    Security Notice: This unauthorized access attempt has been recorded in the immutable <strong>Security Audit Logs</strong>.
+  </div>
+  {% endif %}
+
+  <div class="mt-6">
+    <a href="{{ back_url or '/login' }}" class="inline-flex items-center px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
+      Return to Dashboard
+    </a>
+  </div>
+</div>
+{% endblock %}

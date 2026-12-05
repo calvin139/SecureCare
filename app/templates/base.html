@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-50">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}SecureCare EMR{% endblock %} — SecureCare</title>
+  <link rel="stylesheet" href="/static/css/tailwind.css" />
+</head>
+<body class="min-h-full flex flex-col text-slate-800 antialiased">
+  <header class="bg-slate-900 text-white border-b border-slate-800 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-6">
+        <a href="/" class="flex items-center gap-2.5 font-semibold tracking-tight text-white">
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500 text-slate-950 font-bold text-sm">SC</span>
+          <span class="text-lg">SecureCare <span class="text-teal-400 font-normal text-sm">EMR</span></span>
+        </a>
+
+        {% if current_user %}
+        <nav class="hidden md:flex items-center gap-1 text-sm">
+          {% if current_user.role == 'patient' %}
+            <a href="/patient/dashboard" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">My Portal</a>
+            <a href="/patient/book" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Book Appointment</a>
+          {% elif current_user.role == 'doctor' %}
+            <a href="/doctor/dashboard" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Doctor Schedule &amp; EMR</a>
+          {% elif current_user.role == 'admin' %}
+            <a href="/admin/dashboard" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Overview</a>
+            <a href="/admin/users" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Users &amp; Lockouts</a>
+            <a href="/admin/audit-logs" class="px-3 py-1.5 rounded-md bg-slate-800 text-teal-300 hover:bg-slate-700 transition font-medium">Security Audit Logs</a>
+          {% endif %}
+        </nav>
+        {% endif %}
+      </div>
+
+      <div class="flex items-center gap-3">
+        {% if current_user %}
+          <div class="hidden sm:flex items-center gap-2 text-xs bg-slate-800 border border-slate-700 rounded-full px-3 py-1">
+            <span class="uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-teal-500/20 text-teal-300">{{ current_user.role }}</span>
+            <span class="text-slate-200">{{ current_user.full_name }}</span>
+          </div>
+          <form method="post" action="/logout">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <button type="submit" class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-rose-600 border border-slate-700 hover:border-rose-500 text-slate-200 hover:text-white transition cursor-pointer">
+              Sign Out
+            </button>
+          </form>
+        {% else %}
+          <a href="/login" class="px-3 py-1.5 rounded-md text-sm text-slate-200 hover:text-white hover:bg-slate-800 transition">Sign In</a>
+          <a href="/register" class="px-3 py-1.5 rounded-md text-sm font-medium bg-teal-500 hover:bg-teal-400 text-slate-950 transition">Patient Register</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    {% if success %}
+      <div class="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex items-center gap-2">
+        <span class="font-semibold">Success:</span>
+        <span>{{ success }}</span>
+      </div>
+    {% endif %}
+    {% if info %}
+      <div class="mb-6 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 flex items-center gap-2">
+        <span class="font-semibold">Info:</span>
+        <span>{{ info }}</span>
+      </div>
+    {% endif %}
+    {% if error %}
+      <div class="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 flex items-center gap-2">
+        <span class="font-semibold">Alert:</span>
+        <span>{{ error }}</span>
+      </div>
+    {% endif %}
+    {% if errors %}
+      <div class="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+        <p class="font-semibold mb-1">Please fix the following issues:</p>
+        <ul class="list-disc list-inside space-y-0.5">
+          {% for err in errors %}
+            <li>{{ err }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 text-xs text-slate-500">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <p>SecureCare EMR Prototype &middot; BTIS2073 Information Security and Assurance</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">Argon2id + 2FA OTP</span>
+        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">RBAC + Anti-IDOR</span>
+        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">AES-256-GCM PHI</span>
+        <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">CSP + Bleach + SQLAlchemy</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

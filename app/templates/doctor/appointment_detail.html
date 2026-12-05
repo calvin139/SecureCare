@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Case #{{ appointment.id }}{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto bg-white rounded-xl border border-slate-200 shadow-xs p-6 sm:p-8">
+  <div class="flex items-center justify-between gap-4 mb-6">
+    <div>
+      <a href="/doctor/dashboard" class="text-xs font-medium text-teal-600 hover:text-teal-700">&larr; Back to Doctor Portal</a>
+      <h1 class="mt-2 text-2xl font-bold text-slate-900">Appointment #{{ appointment.id }}</h1>
+    </div>
+    <span class="text-xs font-semibold px-3 py-1 rounded-full uppercase bg-slate-100 text-slate-800">{{ appointment.status }}</span>
+  </div>
+
+  <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-y border-slate-100 py-5">
+    <div>
+      <dt class="text-xs font-medium text-slate-500 uppercase">Patient</dt>
+      <dd class="mt-1 font-semibold text-slate-900">{{ appointment.patient.full_name }}</dd>
+      <dd class="text-xs text-slate-500">{{ appointment.patient.email }}</dd>
+    </div>
+    <div>
+      <dt class="text-xs font-medium text-slate-500 uppercase">Scheduled Time</dt>
+      <dd class="mt-1 font-medium text-slate-900">{{ appointment.appointment_time|format_utc }}</dd>
+    </div>
+    <div class="sm:col-span-2">
+      <dt class="text-xs font-medium text-slate-500 uppercase">Reason / Reported Symptoms</dt>
+      <dd class="mt-1 text-slate-800">{{ appointment.reason }}</dd>
+    </div>
+  </dl>
+
+  <div class="mt-6 flex flex-wrap items-center justify-between gap-4">
+    <form method="post" action="/appointments/{{ appointment.id }}/status" class="flex items-center gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label for="new_status" class="text-xs font-medium text-slate-700">Status:</label>
+      <select id="new_status" name="new_status" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white">
+        <option value="pending" {% if appointment.status == 'pending' %}selected{% endif %}>Pending</option>
+        <option value="confirmed" {% if appointment.status == 'confirmed' %}selected{% endif %}>Confirmed</option>
+        <option value="completed" {% if appointment.status == 'completed' %}selected{% endif %}>Completed</option>
+        <option value="cancelled" {% if appointment.status == 'cancelled' %}selected{% endif %}>Cancelled</option>
+      </select>
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium cursor-pointer">
+        Update
+      </button>
+    </form>
+
+    {% if appointment.medical_record %}
+      <a href="/records/{{ appointment.medical_record.id }}" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium">
+        Open Encrypted EMR #{{ appointment.medical_record.id }}
+      </a>
+    {% elif appointment.status != 'cancelled' %}
+      <a href="/doctor/appointments/{{ appointment.id }}/record/new" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium">
+        + Create Encrypted EMR
+      </a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

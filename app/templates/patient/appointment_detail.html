@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Appointment #{{ appointment.id }}{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto bg-white rounded-xl border border-slate-200 shadow-xs p-6 sm:p-8">
+  <div class="flex items-center justify-between gap-4 mb-6">
+    <div>
+      <a href="/patient/dashboard" class="text-xs font-medium text-teal-600 hover:text-teal-700">&larr; Back to Patient Portal</a>
+      <h1 class="mt-2 text-2xl font-bold text-slate-900">Appointment #{{ appointment.id }}</h1>
+    </div>
+    <span class="text-xs font-semibold px-3 py-1 rounded-full uppercase bg-slate-100 text-slate-800">{{ appointment.status }}</span>
+  </div>
+
+  <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-y border-slate-100 py-5">
+    <div>
+      <dt class="text-xs font-medium text-slate-500 uppercase">Doctor</dt>
+      <dd class="mt-1 font-semibold text-slate-900">Dr. {{ appointment.doctor.full_name }}</dd>
+      {% if appointment.doctor.specialty %}
+        <dd class="text-xs text-slate-500">{{ appointment.doctor.specialty }}</dd>
+      {% endif %}
+    </div>
+    <div>
+      <dt class="text-xs font-medium text-slate-500 uppercase">Scheduled Time</dt>
+      <dd class="mt-1 font-medium text-slate-900">{{ appointment.appointment_time|format_utc }}</dd>
+    </div>
+    <div class="sm:col-span-2">
+      <dt class="text-xs font-medium text-slate-500 uppercase">Reason for Visit</dt>
+      <dd class="mt-1 text-slate-800">{{ appointment.reason }}</dd>
+    </div>
+  </dl>
+
+  {% if appointment.medical_record %}
+    <div class="mt-6 rounded-lg bg-emerald-50 border border-emerald-200 p-4 flex items-center justify-between">
+      <div>
+        <p class="text-sm font-semibold text-emerald-900">Medical Record Available</p>
+        <p class="text-xs text-emerald-700">Encrypted with AES-256-GCM at rest.</p>
+      </div>
+      <a href="/records/{{ appointment.medical_record.id }}" class="px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium transition">
+        View EMR #{{ appointment.medical_record.id }}
+      </a>
+    </div>
+  {% endif %}
+
+  {% if appointment.status in ('pending', 'confirmed') %}
+    <div class="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <form method="post" action="/appointments/{{ appointment.id }}/reschedule" class="space-y-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label for="resched_time" class="block text-xs font-medium text-slate-700">Reschedule Date &amp; Time (UTC)</label>
+        <input id="resched_time" name="appointment_time" type="datetime-local" required value="{{ appointment.appointment_time|format_local_input }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs" />
+        <button type="submit" class="w-full rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium py-2 transition cursor-pointer">
+          Save New Time
+        </button>
+      </form>
+
+      <form method="post" action="/appointments/{{ appointment.id }}/cancel" data-confirm="Cancel this appointment?" class="flex items-end">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <button type="submit" class="w-full rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-medium py-2 transition cursor-pointer">
+          Cancel Appointment
+        </button>
+      </form>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
