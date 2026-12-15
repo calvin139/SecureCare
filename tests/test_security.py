@@ -13,6 +13,7 @@ from app.models import AuditLog, MedicalRecord, User
 from app.security.auth import issue_otp
 from app.security.crypto import decrypt_phi, encrypt_phi
 from app.security.passwords import validate_password_strength
+from app.security.sanitizer import is_valid_email
 from seed import seed_database
 
 
@@ -204,3 +205,12 @@ def test_sqli_and_xss_protection(client, capsys):
     assert "Chest checkup" in resp.text
     assert "Content-Security-Policy" in resp.headers
     assert "script-src 'self'" in resp.headers["Content-Security-Policy"]
+
+
+def test_centralized_email_validation():
+    assert is_valid_email("patient1@securecare.local") is True
+    assert is_valid_email("dr.jane_smith+clinic@example.com") is True
+    assert is_valid_email("invalid-email") is False
+    assert is_valid_email("missing-domain@") is False
+    assert is_valid_email("") is False
+    assert is_valid_email(None) is False
