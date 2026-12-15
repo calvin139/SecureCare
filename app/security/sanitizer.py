@@ -24,6 +24,16 @@ def sanitize_email(value: str | None) -> str:
     return cleaned.lower()
 
 
+EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
+
+
+def is_valid_email(email: str | None) -> bool:
+    """Return True when the normalized email matches the expected format."""
+    if not email:
+        return False
+    return bool(EMAIL_REGEX.match(email))
+
+
 def sanitize_phone(value: str | None) -> str:
     cleaned, _ = sanitize_text(value, max_length=30)
     return re.sub(r"[^0-9+\-\s()]", "", cleaned)
