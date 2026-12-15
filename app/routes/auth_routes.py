@@ -1,5 +1,4 @@
 import math
-import re
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
@@ -27,12 +26,10 @@ from app.security.passwords import (
     validate_password_strength,
     verify_password,
 )
-from app.security.sanitizer import sanitize_email, sanitize_phone, sanitize_text
+from app.security.sanitizer import is_valid_email, sanitize_email, sanitize_phone, sanitize_text
 from app.web import dashboard_url_for_role, render_template
 
 router = APIRouter()
-
-EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 
 
 @router.get("/")
@@ -324,7 +321,7 @@ def register_submit(
     errors: list[str] = []
     if len(clean_name) < 2:
         errors.append("Full name must be at least 2 characters.")
-    if not EMAIL_REGEX.match(clean_email):
+    if not is_valid_email(clean_email):
         errors.append("Please enter a valid email address.")
     if password != confirm_password:
         errors.append("Passwords do not match.")
