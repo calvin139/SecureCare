@@ -34,7 +34,7 @@ def log_security_event(
     details: str | None = None,
     request: Request | None = None,
 ) -> AuditLog:
-    """Append an immutable security audit event to the audit_logs table."""
+    """Append a security audit event to the audit_logs table."""
     safe_details, _ = sanitize_text(details, max_length=1000) if details else ("", False)
     safe_target, _ = sanitize_text(target_resource, max_length=120) if target_resource else ("", False)
 
