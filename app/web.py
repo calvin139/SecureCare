@@ -6,6 +6,8 @@ from fastapi.templating import Jinja2Templates
 from app.config import settings
 from app.security.auth import CSRF_COOKIE, ensure_utc, get_or_create_csrf
 
+from app.security.demo import local_demo_enabled
+
 templates = Jinja2Templates(
     directory=str(settings.BASE_DIR / "app" / "templates"),
 )
@@ -41,6 +43,7 @@ def render_template(
         "request": request,
         "csrf_token": csrf_token,
         "app_name": settings.APP_NAME,
+        "local_demo": local_demo_enabled(request),
     }
     if context:
         ctx.update(context)

@@ -335,3 +335,41 @@ def test_nurse_provisioning_is_admin_only_and_deactivation_is_enforced(client, c
     response = client.get("/nurse/dashboard", follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == "/login"
+
+
+def test_local_demo_sign_ins_reuse_role_policies(client, monkeypatch):
+    app = client.app
+    with TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 50000)) as local:
+        login = local.get("/login")
+        csrf = _extract_csrf(login.text)
+        assert "/demo/login" not in login.text
+        assert local.post("/demo/login", data={"account": "admin", "csrf_token": csrf}).status_code == 404
+
+        monkeypatch.setattr(app.state, "local_demo", True, raising=False)
+        login = local.get("/login")
+        assert "/demo/login" in login.text
+        csrf = _extract_csrf(login.text)
+        assert local.post("/demo/login", data={"account": "admin"}).status_code == 403
+        assert local.post("/demo/login", data={"account": "unknown", "csrf_token": csrf}).status_code == 404
+
+        for account, role in (("patient1", "patient"), ("doctor2", "doctor"), ("nurse1", "nurse"), ("admin", "admin")):
+            response = local.post(
+                "/demo/login", data={"account": account, "csrf_token": csrf}, follow_redirects=False,
+            )
+            assert response.status_code == 303
+            assert response.headers["location"] == f"/{role}/dashboard"
+            portal = local.get(response.headers["location"])
+            assert portal.status_code == 200
+            assert "Switch Account" in portal.text
+            if role == "nurse":
+                assert local.get("/nurse/appointments/3").status_code == 200
+                assert local.get("/admin/audit-logs").status_code == 403
+            assert local.post("/logout", data={"csrf_token": csrf}, follow_redirects=False).status_code == 303
+
+    with TestClient(app, base_url="http://127.0.0.1", client=("192.0.2.4", 50000)) as remote:
+        csrf = _extract_csrf(remote.get("/login").text)
+        assert remote.post("/demo/login", data={"account": "admin", "csrf_token": csrf}).status_code == 404
+
+    with SessionLocal() as db:
+        events = db.query(AuditLog).filter_by(event_type="DEMO_LOGIN").all()
+        assert {event.actor_role for event in events} == {"patient", "doctor", "nurse", "admin"}

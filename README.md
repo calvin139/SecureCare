@@ -65,3 +65,22 @@ python -m pytest -v
 ```
 
 The suite uses a temporary SQLite database isolated from the application database.
+
+## One Click Local Demo
+
+After installing the Python requirements, run:
+
+```sh
+python demo.py
+```
+
+Open `http://127.0.0.1:8000/login` and select a sample account under **Local
+Demo**. Use **Switch Account** to return to the chooser. Select the assigned
+nurse to submit intake for Appointment #3, the other nurse to show an empty
+queue, Dr. Marcus Chen to read the handoff, and Administrator to review events.
+The administrator audit view labels these sign-ins `DEMO_LOGIN`.
+
+The demo launcher listens on loopback and uses a temporary seeded SQLite
+database and fresh signing and encryption keys. Changes are discarded when the
+demo stops. Use `python run.py` for the normal password and OTP flow. Run one
+launcher at a time because both use port 8000.

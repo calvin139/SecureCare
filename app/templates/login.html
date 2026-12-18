@@ -52,6 +52,21 @@
     </p>
   </div>
 
+  {% if demo_accounts %}
+  <aside class="order-first lg:order-last lg:col-span-2 bg-slate-900 text-slate-100 rounded-xl p-6 space-y-3">
+    <h2 class="text-lg font-semibold text-white">Local Demo</h2>
+    <p class="text-sm text-slate-300">Choose a sample account to open its portal. These accounts use temporary demo data.</p>
+    <form method="post" action="/demo/login" class="space-y-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      {% for key, (role, label, description) in demo_accounts.items() %}
+        <button type="submit" name="account" value="{{ key }}" class="block w-full text-left rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 cursor-pointer">
+          <span class="block text-sm font-semibold text-teal-300">{{ label }}</span>
+          <span class="block text-xs text-slate-200">{{ description }}</span>
+        </button>
+      {% endfor %}
+    </form>
+  </aside>
+  {% else %}
   <aside class="lg:col-span-2 bg-slate-900 text-slate-100 rounded-xl p-6 shadow-sm space-y-4">
     <div>
       <h2 class="text-sm font-semibold uppercase tracking-wider text-teal-400">Seeded Demo Accounts</h2>
@@ -69,6 +84,11 @@
         <p class="font-mono text-slate-200">doctor2@securecare.local</p>
       </div>
       <div class="rounded-lg bg-slate-800/80 p-3 border border-slate-700">
+        <p class="font-semibold text-teal-300">Nurses</p>
+        <p class="font-mono text-slate-200 mt-0.5">nurse1@securecare.local</p>
+        <p class="font-mono text-slate-200">nurse2@securecare.local</p>
+      </div>
+      <div class="rounded-lg bg-slate-800/80 p-3 border border-slate-700">
         <p class="font-semibold text-amber-300">Administrator</p>
         <p class="font-mono text-slate-200 mt-0.5">admin@securecare.local</p>
       </div>
@@ -78,5 +98,6 @@
       </div>
     </div>
   </aside>
+  {% endif %}
 </div>
 {% endblock %}

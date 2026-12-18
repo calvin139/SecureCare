@@ -20,6 +20,7 @@ from app.security.auth import (
     verify_csrf,
     verify_otp_code,
 )
+from app.security.demo import DEMO_ACCOUNTS, local_demo_enabled
 from app.security.passwords import (
     hash_password,
     needs_rehash,
@@ -48,7 +49,40 @@ def login_page(request: Request, user: User | None = Depends(get_optional_user))
         msg = "Registration successful. Please sign in and verify your 6-digit OTP."
     elif request.query_params.get("logged_out") == "1":
         msg = "You have been securely signed out."
-    return render_template(request, "login.html", {"success": msg})
+    return render_template(request, "login.html", {
+        "success": msg,
+        "demo_accounts": DEMO_ACCOUNTS if local_demo_enabled(request) else {},
+    })
+
+
+@router.post("/demo/login")
+def demo_login(
+    request: Request,
+    account: str = Form(""),
+    csrf_token: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    if not local_demo_enabled(request):
+        raise HTTPException(404, "Page not found.")
+    if not verify_csrf(request, csrf_token):
+        raise HTTPException(403, "Invalid or expired CSRF token.")
+
+    choice = DEMO_ACCOUNTS.get(account)
+    if choice is None:
+        raise HTTPException(404, "Demo account not found.")
+    user = db.query(User).filter_by(
+        email=f"{account}@securecare.local", role=choice[0], is_active=True,
+    ).one_or_none()
+    if user is None:
+        raise HTTPException(404, "Demo account not available.")
+    if is_account_locked(user)[0]:
+        raise HTTPException(423, "This demo account is locked. An administrator can unlock it.")
+
+    log_security_event(
+        db, event_type="DEMO_LOGIN", actor=user, target_resource=f"user:{user.id}",
+        details="Signed into a synthetic account in local demo mode.", request=request,
+    )
+    return _session_response(user)
 
 
 @router.post("/login")
@@ -237,7 +271,6 @@ def verify_2fa_submit(
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
-    session_token = create_session_token(user)
     log_security_event(
         db,
         event_type="LOGIN_SUCCESS",
@@ -249,11 +282,15 @@ def verify_2fa_submit(
         request=request,
     )
 
+    return _session_response(user)
+
+
+def _session_response(user: User) -> RedirectResponse:
     response = RedirectResponse(url=dashboard_url_for_role(user.role), status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(PENDING_2FA_COOKIE, path="/")
     response.set_cookie(
         key=SESSION_COOKIE,
-        value=session_token,
+        value=create_session_token(user),
         httponly=True,
         samesite="lax",
         secure=settings.SECURE_COOKIES,
