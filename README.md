@@ -85,3 +85,17 @@ The demo launcher listens on loopback and uses a temporary seeded SQLite
 database and fresh signing and encryption keys. Changes are discarded when the
 demo stops. Use `python run.py` for the standard launcher. Both launchers require
 password and OTP verification and use port 8000.
+
+## Appointment Rules
+
+Appointments reserve a 30-minute window with the selected doctor in UTC.
+Booking and rescheduling reject overlapping appointments for the same doctor.
+Adjacent slots can meet at the same boundary. Cancellation releases the slot.
+
+Doctors can confirm or cancel a pending appointment, and complete or cancel
+a confirmed appointment. Completed and cancelled appointments are closed.
+Patients can reschedule an open appointment before intake or clinical
+documentation is submitted. A successful time change returns the visit to
+Pending for confirmation and removes any existing nurse assignment. Completion
+or cancellation removes the nursing assignment while retaining any submitted
+handoff for the appointment doctor.

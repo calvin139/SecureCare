@@ -43,6 +43,7 @@
 
   {% if appointment.status in ('pending', 'confirmed') %}
     <div class="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {% if can_reschedule %}
       <form method="post" action="/appointments/{{ appointment.id }}/reschedule" class="space-y-2">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
         <label for="resched_time" class="block text-xs font-medium text-slate-700">Reschedule Date &amp; Time (UTC)</label>
@@ -51,6 +52,9 @@
           Save New Time
         </button>
       </form>
+      {% else %}
+        <p class="text-sm text-slate-600">Contact the clinic to reschedule after intake or clinical documentation.</p>
+      {% endif %}
 
       <form method="post" action="/appointments/{{ appointment.id }}/cancel" data-confirm="Cancel this appointment?" class="flex items-end">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

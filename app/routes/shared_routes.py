@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session, joinedload
 
+from app.appointments import DOCTOR_TRANSITIONS, OPEN_STATUSES
 from app.database import get_db
-from app.models import Appointment, MedicalRecord, User
+from app.models import Appointment, MedicalRecord, NursingIntake, User
 from app.routes.nurse_routes import doctor_nursing_context
 from app.security.audit import log_security_event
 from app.security.crypto import decrypt_phi
@@ -37,8 +38,13 @@ def view_appointment_detail(
     context = {"current_user": user, "appointment": appt}
     if user.role == "doctor":
         context.update(doctor_nursing_context(db, request, user, appt))
+        context["status_options"] = DOCTOR_TRANSITIONS.get(appt.status, ())
         template_name = "doctor/appointment_detail.html"
     else:
+        context["can_reschedule"] = (
+            appt.status in OPEN_STATUSES and appt.medical_record is None
+            and db.get(NursingIntake, appt.id) is None
+        )
         template_name = "patient/appointment_detail.html"
     return render_template(
         request,

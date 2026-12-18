@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import re
 
 import pytest
@@ -5,7 +6,7 @@ from cryptography.exceptions import InvalidTag
 from fastapi.testclient import TestClient
 
 from app.database import Base, SessionLocal, engine
-from app.models import AuditLog, MedicalRecord, NursingIntake, User
+from app.models import Appointment, AuditLog, MedicalRecord, NurseAssignment, NursingIntake, User
 from app.security.crypto import decrypt_phi, encrypt_phi
 from app.security.passwords import validate_password_strength
 from app.security.sanitizer import is_valid_email
@@ -364,3 +365,100 @@ def test_demo_presets_still_require_password_and_otp(client, monkeypatch, capsys
 
     with TestClient(app, base_url="http://127.0.0.1", client=("192.0.2.4", 50000)) as remote:
         assert 'value="nurse1@securecare.local"' not in remote.get(preset).text
+
+
+def test_closed_appointments_cannot_restore_nursing_access(client, capsys):
+    _sign_in_as(client, "doctor1", capsys)
+    csrf = _extract_csrf(client.get("/appointments/4").text)
+    status_url = "/appointments/4/status"
+    assert client.post(status_url, data={"new_status": "completed", "csrf_token": csrf}).status_code == 409
+    assert client.post(status_url, data={"new_status": "cancelled", "csrf_token": csrf}, follow_redirects=False).status_code == 303
+    assert client.post(status_url, data={"new_status": "confirmed", "csrf_token": csrf}).status_code == 409
+
+    _sign_in_as(client, "nurse1", capsys)
+    csrf = _extract_csrf(client.get("/nurse/appointments/3").text)
+    assert client.post("/nurse/appointments/3/intake", data={
+        "note": "Patient checked in.", "csrf_token": csrf,
+    }, follow_redirects=False).status_code == 303
+
+    _sign_in_as(client, "patient1", capsys)
+    detail = client.get("/appointments/3")
+    assert "/appointments/3/reschedule" not in detail.text
+    csrf = _extract_csrf(detail.text)
+    assert client.post("/appointments/3/reschedule", data={
+        "appointment_time": "2090-05-15T10:30", "csrf_token": csrf,
+    }).status_code == 409
+
+    _sign_in_as(client, "doctor2", capsys)
+    csrf = _extract_csrf(client.get("/appointments/3").text)
+    assert client.post("/appointments/3/status", data={
+        "new_status": "completed", "csrf_token": csrf,
+    }, follow_redirects=False).status_code == 303
+    assert client.post("/appointments/3/status", data={
+        "new_status": "confirmed", "csrf_token": csrf,
+    }).status_code == 409
+    detail = client.get("/appointments/3")
+    assert "/appointments/3/status" not in detail.text
+    assert "Patient checked in." in detail.text
+
+    _sign_in_as(client, "nurse1", capsys)
+    assert client.get("/nurse/appointments/3").status_code == 404
+    with SessionLocal() as db:
+        assert db.get(Appointment, 3).status == "completed"
+        assert db.get(NurseAssignment, 3) is None
+        assert db.get(NursingIntake, 3) is not None
+
+
+def test_booking_conflicts_and_reschedule_revoke_the_old_grant(client, capsys):
+    _sign_in_as(client, "patient1", capsys)
+    csrf = _extract_csrf(client.get("/patient/book").text)
+    booking = {
+        "doctor_id": 4, "appointment_time": "2090-05-15T10:00",
+        "reason": "Routine appointment", "csrf_token": csrf,
+    }
+    assert client.post("/patient/book", data=booking, follow_redirects=False).status_code == 303
+    assert client.post("/patient/book", data=booking).status_code == 409
+    assert client.post("/patient/book", data={**booking, "appointment_time": "2090-05-15T09:31"}).status_code == 409
+    assert client.post("/patient/book", data={**booking, "appointment_time": "2090-05-15T10:30"}, follow_redirects=False).status_code == 303
+    assert client.post("/patient/book", data={**booking, "doctor_id": 3}, follow_redirects=False).status_code == 303
+
+    reschedule = {"appointment_time": "2090-05-15T10:15", "csrf_token": csrf}
+    assert client.post("/appointments/3/reschedule", data=reschedule).status_code == 409
+    with SessionLocal() as db:
+        assert db.get(Appointment, 3).status == "confirmed"
+        assert db.get(NurseAssignment, 3) is not None
+    assert client.post("/appointments/3/reschedule", data={
+        **reschedule, "appointment_time": "2090-05-15T11:00",
+    }, follow_redirects=False).status_code == 303
+    with SessionLocal() as db:
+        assert db.get(Appointment, 3).status == "pending"
+        assert db.get(NurseAssignment, 3) is None
+        booked = db.query(Appointment).filter_by(doctor_id=4, reason="Routine appointment").order_by(Appointment.id).first()
+        booked_id = booked.id
+
+    assert client.post(f"/appointments/{booked_id}/cancel", data={"csrf_token": csrf}, follow_redirects=False).status_code == 303
+    assert client.post("/patient/book", data=booking, follow_redirects=False).status_code == 303
+    _sign_in_as(client, "doctor2", capsys)
+    csrf = _extract_csrf(client.get("/appointments/3").text)
+    assert client.post("/appointments/3/status", data={"new_status": "confirmed", "csrf_token": csrf}, follow_redirects=False).status_code == 303
+    _sign_in_as(client, "nurse1", capsys)
+    assert client.get("/nurse/appointments/3").status_code == 404
+
+
+def test_concurrent_bookings_for_the_same_doctor_accept_one(client, capsys):
+    _sign_in_as(client, "patient1", capsys)
+    csrf = _extract_csrf(client.get("/patient/book").text)
+    cookies = dict(client.cookies)
+    form = {
+        "doctor_id": 4, "appointment_time": "2090-06-01T12:00",
+        "reason": "Concurrent booking", "csrf_token": csrf,
+    }
+
+    def book(_):
+        with TestClient(client.app, cookies=cookies) as parallel_client:
+            return parallel_client.post("/patient/book", data=form, follow_redirects=False).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        assert sorted(executor.map(book, range(2))) == [303, 409]
+    with SessionLocal() as db:
+        assert db.query(Appointment).filter_by(doctor_id=4, reason=form["reason"]).count() == 1

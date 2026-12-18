@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session, joinedload
 
+from app.appointments import DOCTOR_TRANSITIONS, lock_appointment, revoke_nurse_assignment
 from app.database import get_db
 from app.models import Appointment, MedicalRecord, User
 from app.security.audit import log_security_event
@@ -12,9 +13,6 @@ from app.security.sanitizer import sanitize_text
 from app.web import render_template
 
 router = APIRouter()
-
-ALLOWED_APPOINTMENT_STATUSES = {"pending", "confirmed", "completed", "cancelled"}
-
 
 @router.get("/doctor/dashboard")
 def doctor_dashboard(
@@ -80,13 +78,23 @@ def update_appointment_status(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
-    appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request)
     status_clean = new_status.strip().lower()
-    if status_clean not in ALLOWED_APPOINTMENT_STATUSES:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid appointment status.")
+    if status_clean not in DOCTOR_TRANSITIONS:
+        raise HTTPException(status_code=400, detail="Invalid appointment status.")
 
+    lock_appointment(db, appointment_id)
+    appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request)
+    destination = "/doctor/dashboard?updated=1"
+    if status_clean == appt.status:
+        return RedirectResponse(url=destination, status_code=303)
+    if status_clean not in DOCTOR_TRANSITIONS.get(appt.status, ()):
+        raise HTTPException(status_code=409, detail="This appointment cannot move to the requested status.")
+
+    previous_status = appt.status
     appt.status = status_clean
-    db.commit()
+    details = f"Doctor changed appointment status from {previous_status} to {status_clean}."
+    if status_clean in ("completed", "cancelled") and revoke_nurse_assignment(db, appointment_id):
+        details += " Nursing assignment removed."
 
     log_security_event(
         db,
@@ -95,10 +103,10 @@ def update_appointment_status(
         status="SUCCESS",
         actor=user,
         target_resource=f"appointment:{appt.id}",
-        details=f"Doctor updated appointment status to '{status_clean}'.",
+        details=details,
         request=request,
     )
-    return RedirectResponse(url="/doctor/dashboard?updated=1", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=destination, status_code=303)
 
 
 @router.get("/doctor/appointments/{appointment_id}/record/new")

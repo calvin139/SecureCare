@@ -28,19 +28,20 @@
   </dl>
 
   <div class="mt-6 flex flex-wrap items-center justify-between gap-4">
+    {% if status_options %}
     <form method="post" action="/appointments/{{ appointment.id }}/status" class="flex items-center gap-2">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <label for="new_status" class="text-xs font-medium text-slate-700">Status:</label>
       <select id="new_status" name="new_status" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white">
-        <option value="pending" {% if appointment.status == 'pending' %}selected{% endif %}>Pending</option>
-        <option value="confirmed" {% if appointment.status == 'confirmed' %}selected{% endif %}>Confirmed</option>
-        <option value="completed" {% if appointment.status == 'completed' %}selected{% endif %}>Completed</option>
-        <option value="cancelled" {% if appointment.status == 'cancelled' %}selected{% endif %}>Cancelled</option>
+        {% for next_status in status_options %}
+          <option value="{{ next_status }}">{{ next_status|capitalize }}</option>
+        {% endfor %}
       </select>
       <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium cursor-pointer">
         Update
       </button>
     </form>
+    {% endif %}
 
     {% if appointment.medical_record %}
       <a href="/records/{{ appointment.medical_record.id }}" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium">

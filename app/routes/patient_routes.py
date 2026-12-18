@@ -1,12 +1,15 @@
-from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session, joinedload
 
+from app.appointments import (
+    OPEN_STATUSES, lock_appointment, lock_doctor_schedule, parse_future_time,
+    revoke_nurse_assignment, slot_is_available,
+)
 from app.database import get_db
-from app.models import Appointment, MedicalRecord, User, utcnow
+from app.models import Appointment, MedicalRecord, NursingIntake, User
 from app.security.audit import log_security_event
-from app.security.auth import verify_csrf
+from app.security.auth import ensure_utc, verify_csrf
 from app.security.crypto import decrypt_phi
 from app.security.rbac import require_roles, verify_appointment_ownership
 from app.security.sanitizer import sanitize_text
@@ -109,26 +112,24 @@ def book_appointment_submit(
         .all()
     )
 
-    doctor = db.query(User).filter(User.id == doctor_id, User.role == "doctor", User.is_active.is_(True)).first()
     clean_reason, xss_stripped = sanitize_text(reason, max_length=500)
-
     errors: list[str] = []
-    if not doctor:
-        errors.append("Selected doctor is invalid or unavailable.")
     if len(clean_reason) < 3:
         errors.append("Please provide a valid visit reason (at least 3 characters).")
 
-    parsed_dt: datetime | None = None
     try:
-        parsed_dt = datetime.fromisoformat(appointment_time.strip())
-        if parsed_dt.tzinfo is None:
-            parsed_dt = parsed_dt.replace(tzinfo=timezone.utc)
-        else:
-            parsed_dt = parsed_dt.astimezone(timezone.utc)
-        if parsed_dt < utcnow():
-            errors.append("Appointment date and time must be in the future.")
-    except ValueError:
-        errors.append("Invalid appointment date/time format.")
+        parsed_dt = parse_future_time(appointment_time)
+    except (ValueError, OverflowError):
+        errors.append("Please enter a valid future date and time.")
+        parsed_dt = None
+
+    lock_doctor_schedule(db, doctor_id)
+    doctor = db.query(User).filter(User.id == doctor_id, User.role == "doctor", User.is_active.is_(True)).first()
+    conflict = doctor is not None and parsed_dt is not None and not slot_is_available(db, doctor_id, parsed_dt)
+    if not doctor:
+        errors.append("Selected doctor is invalid or unavailable.")
+    if conflict:
+        errors.append("This doctor already has an appointment in that 30-minute slot. Choose a different time.")
 
     if errors:
         return render_template(
@@ -140,7 +141,7 @@ def book_appointment_submit(
                 "errors": errors,
                 "form_data": {"doctor_id": doctor_id, "appointment_time": appointment_time, "reason": clean_reason},
             },
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=409 if conflict else 400,
         )
 
     appt = Appointment(
@@ -151,8 +152,7 @@ def book_appointment_submit(
         status="pending",
     )
     db.add(appt)
-    db.commit()
-    db.refresh(appt)
+    db.flush()
 
     if xss_stripped:
         log_security_event(
@@ -191,26 +191,23 @@ def cancel_appointment(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
+    lock_appointment(db, appointment_id)
     appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request)
-    if appt.status == "completed":
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Completed appointments cannot be cancelled.")
+    dest = "/doctor/dashboard?updated=1" if user.role == "doctor" else "/patient/dashboard?cancelled=1"
+    if appt.status == "cancelled":
+        return RedirectResponse(url=dest, status_code=303)
+    if appt.status not in OPEN_STATUSES:
+        raise HTTPException(409, "Only pending or confirmed appointments can be cancelled.")
 
     appt.status = "cancelled"
-    db.commit()
-
+    details = f"Appointment cancelled by {user.role}."
+    if revoke_nurse_assignment(db, appointment_id):
+        details += " Nursing assignment removed."
     log_security_event(
-        db,
-        event_type="APPOINTMENT_CANCELLED",
-        severity="INFO",
-        status="SUCCESS",
-        actor=user,
-        target_resource=f"appointment:{appt.id}",
-        details=f"Appointment cancelled by {user.role}.",
-        request=request,
+        db, event_type="APPOINTMENT_CANCELLED", actor=user,
+        target_resource=f"appointment:{appt.id}", details=details, request=request,
     )
-
-    dest = "/doctor/dashboard?updated=1" if user.role == "doctor" else "/patient/dashboard?cancelled=1"
-    return RedirectResponse(url=dest, status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=dest, status_code=303)
 
 
 @router.post("/appointments/{appointment_id}/reschedule")
@@ -225,34 +222,32 @@ def reschedule_appointment(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
+    lock_appointment(db, appointment_id)
     appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request)
-    if appt.status not in ("pending", "confirmed"):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only pending or confirmed appointments can be rescheduled.")
+    if appt.status not in OPEN_STATUSES:
+        raise HTTPException(409, "Only pending or confirmed appointments can be rescheduled.")
+    if appt.medical_record or db.get(NursingIntake, appointment_id):
+        raise HTTPException(409, "Contact the clinic to change an appointment after intake or clinical documentation.")
 
     try:
-        parsed_dt = datetime.fromisoformat(appointment_time.strip())
-        if parsed_dt.tzinfo is None:
-            parsed_dt = parsed_dt.replace(tzinfo=timezone.utc)
-        else:
-            parsed_dt = parsed_dt.astimezone(timezone.utc)
-        if parsed_dt < utcnow():
-            raise ValueError("Must be in the future.")
-    except ValueError:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Please enter a valid future date/time.")
+        parsed_dt = parse_future_time(appointment_time)
+    except (ValueError, OverflowError):
+        raise HTTPException(400, "Please enter a valid future date and time.")
+
+    destination = "/patient/dashboard?rescheduled=1"
+    if ensure_utc(appt.appointment_time) == parsed_dt:
+        return RedirectResponse(url=destination, status_code=303)
+    lock_doctor_schedule(db, appt.doctor_id)
+    if not slot_is_available(db, appt.doctor_id, parsed_dt, exclude_appointment_id=appointment_id):
+        raise HTTPException(409, "This doctor already has an appointment in that 30-minute slot.")
 
     appt.appointment_time = parsed_dt
     appt.status = "pending"
-    db.commit()
-
+    details = "Patient rescheduled appointment. Doctor confirmation is required."
+    if revoke_nurse_assignment(db, appointment_id):
+        details += " Nursing assignment removed."
     log_security_event(
-        db,
-        event_type="APPOINTMENT_RESCHEDULED",
-        severity="INFO",
-        status="SUCCESS",
-        actor=user,
-        target_resource=f"appointment:{appt.id}",
-        details="Patient rescheduled appointment.",
-        request=request,
+        db, event_type="APPOINTMENT_RESCHEDULED", actor=user,
+        target_resource=f"appointment:{appt.id}", details=details, request=request,
     )
-
-    return RedirectResponse(url="/patient/dashboard?rescheduled=1", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse(url=destination, status_code=303)

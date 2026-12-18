@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import update
 from sqlalchemy.orm import Session, aliased
 
+from app.appointments import lock_appointment
 from app.database import get_db
 from app.models import Appointment, NurseAssignment, NursingIntake, User
 from app.security.audit import log_security_event
@@ -28,15 +28,6 @@ def _check_csrf(db: Session, request: Request, user: User, token: str) -> None:
             actor=user, target_resource=request.url.path, request=request,
         )
         raise HTTPException(403, "Invalid or expired CSRF token.")
-
-
-def _lock_appointment(db: Session, appointment_id: int) -> None:
-    # A no-op write locks the row (the SQLite writer on SQLite) before checking
-    # current assignment/status. Existing status updates use the same row.
-    db.execute(
-        update(Appointment).where(Appointment.id == appointment_id)
-        .values(updated_at=Appointment.updated_at)
-    )
 
 
 def _nurse_queue(db: Session, nurse_id: int):
@@ -106,7 +97,7 @@ def set_nurse_assignment(
     db: Session = Depends(get_db),
 ):
     _check_csrf(db, request, user, csrf_token)
-    _lock_appointment(db, appointment_id)
+    lock_appointment(db, appointment_id)
     appointment = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request)
     if appointment.status != INTAKE_STATUS:
         raise HTTPException(409, "Confirm this appointment before changing its nurse assignment.")
@@ -165,7 +156,7 @@ def submit_intake(
     db: Session = Depends(get_db),
 ):
     _check_csrf(db, request, user, csrf_token)
-    _lock_appointment(db, appointment_id)
+    lock_appointment(db, appointment_id)
     case = _assigned_case(db, request, user, appointment_id)
     if case.submitted:
         raise HTTPException(409, "An intake has already been submitted for this appointment.")
