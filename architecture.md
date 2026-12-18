@@ -1,54 +1,70 @@
-# System Architecture Specification: Mini Clinic Appointment & EMR Web Portal
+# SecureCare Architecture: Mini Clinic Appointment & EMR Portal
 
-## 1. Project Overview
+## Project Overview
+
 - **Course:** BTIS2073 Information Security and Assurance
-- **System Name:** SecureCare — Mini Clinic Appointment & Electronic Medical Record (EMR) Portal
-- **Objective:** Build a working web portal for a small clinic that streamlines appointment booking and medical record management while enforcing defense-in-depth security controls to protect sensitive patient data (PII/PHI).
-- **Recommended Tech Stack (Antigravity Prototype):**
-  - **Frontend:** HTML5, Tailwind CSS, Vanilla JS (or React / Jinja2 templates)
-  - **Backend:** Python (FastAPI / Flask) or Node.js (Express / Next.js)
-  - **Database:** SQLite (`clinic.db`) via SQLAlchemy or Prisma ORM
-  - **Security Libraries:** `argon2-cffi` / `bcrypt` (password hashing), `cryptography` / Node `crypto` (AES-256-GCM), `bleach` / `DOMPurify` (XSS sanitization)
+- **Objective:** A working clinic portal for appointment booking, nursing intake and medical records, with layered controls that protect patient data.
+- **Roles:** Patient, Doctor, Nurse, Administrator
 
----
+## Technology Stack
 
-## 2. High-Level System Architecture
+| Part | Used in this project |
+| --- | --- |
+| Frontend | Jinja2 templates, Tailwind CSS, a small vanilla JS file |
+| Backend | Python, FastAPI, Uvicorn |
+| Database | SQLite through SQLAlchemy ORM |
+| Password hashing | `argon2-cffi` (Argon2id) |
+| Encryption | `cryptography` (AES-256-GCM) |
+| Sessions and CSRF | `PyJWT`, `itsdangerous` |
+| Input sanitization | `bleach` |
+| Tests | `pytest`, FastAPI `TestClient` |
+
+## System Architecture
 
 ```text
 +-------------------------------------------------------------------+
-|                        Client Tier (Browser)                      |
-|  - Patient Portal   - Doctor Portal   - Receptionist/Admin Panel  |
-|  - Client-Side Form Validation & CSP Enforcement                  |
+|                       Client Tier (Browser)                       |
+|  - Patient, Doctor, Nurse and Admin portals (server-rendered)     |
 +---------------------------------+---------------------------------+
-                                  | HTTPS / TLS (or Local SSL Demo)
+                                  | HTTP on 127.0.0.1 (TLS needed before live use)
                                   v
 +-------------------------------------------------------------------+
-|                   Security & Middleware Layer                     |
-|  1. Rate Limiter / Brute-Force Lockout (Login Endpoint)           |
-|  2. Session / JWT Authentication & 2FA OTP Verifier               |
-|  3. RBAC & Anti-IDOR Ownership Middleware                         |
-|  4. Input Sanitizer & Output Encoder (Anti-XSS)                   |
-|  5. Security Audit Logger (Async Event Recorder)                  |
+|                           Security Layer                          |
+|  1. Password check with 5-attempt, 15-minute account lockout      |
+|  2. 6-digit OTP (console), then JWT session cookie                |
+|  3. Role checks (RBAC) and per-record ownership checks            |
+|  4. Signed CSRF token on every POST form                          |
+|  5. Input sanitization, Jinja2 autoescaping, CSP headers          |
+|  6. Security audit logging                                        |
 +---------------------------------+---------------------------------+
                                   |
                                   v
 +-------------------------------------------------------------------+
-|                    Application & Business Layer                   |
-|  - Auth Service (Register, Login, Password Policy, Email OTP)     |
-|  - Appointment Service (Book, Reschedule, Cancel, View Schedule)  |
-|  - EMR Service (Encrypt/Decrypt Diagnosis & Prescriptions)        |
-|  - Admin Service (Account Management & Audit Log Viewer)          |
+|                 Application Layer (FastAPI routes)                |
+|  - auth:    register, login, OTP verify and resend, logout        |
+|  - patient: book, reschedule, cancel                              |
+|  - doctor:  confirm, complete, cancel, write EMR, assign nurse    |
+|  - nurse:   assigned queue, submit one intake note                |
+|  - shared:  appointment and EMR pages, read-only JSON API         |
+|  - admin:   accounts, unlock, audit log filter and CSV export     |
 +---------------------------------+---------------------------------+
-                                  | Parameterized Queries (ORM)
+                                  | Parameterized queries (SQLAlchemy ORM)
                                   v
 +-------------------------------------------------------------------+
-|                      Data Persistence Tier                        |
-|  SQLite Database (clinic.db)                                      |
-|  - [users] (Argon2id/bcrypt password hashes)                      |
-|  - [appointments] (Linked to patient_id & doctor_id)              |
-|  - [medical_records] (AES-256-GCM encrypted diagnosis/notes)      |
-|  - [audit_logs] (Append-only security event trail)                |
+|                   Data Tier: SQLite (clinic.db)                   |
+|  - users              Argon2id password hash, lockout, OTP state  |
+|  - appointments       linked to patient and doctor                |
+|  - medical_records    AES-256-GCM encrypted clinical fields       |
+|  - nurse_assignments  current nurse for an appointment            |
+|  - nursing_intakes    AES-256-GCM encrypted intake note           |
+|  - audit_logs         append-only through the application         |
 +-------------------------------------------------------------------+
+```
+
+The OTP is printed to the server terminal because this is a local demonstration.
+It is not sent by email or SMS. The application only adds audit rows and has no
+route that edits or deletes them, but someone with direct database access could.
+
 ## Nursing Handoff
 
 The nurse portal projects only the scheduled time, patient and doctor display

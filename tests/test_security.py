@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 import re
 
 import pytest
@@ -6,7 +7,7 @@ from cryptography.exceptions import InvalidTag
 from fastapi.testclient import TestClient
 
 from app.database import Base, SessionLocal, engine
-from app.models import Appointment, AuditLog, MedicalRecord, NurseAssignment, NursingIntake, User
+from app.models import Appointment, AuditLog, MedicalRecord, NurseAssignment, NursingIntake, User, utcnow
 from app.security.crypto import decrypt_phi, encrypt_phi
 from app.security.passwords import validate_password_strength
 from app.security.sanitizer import is_valid_email
@@ -119,6 +120,68 @@ def test_five_attempt_brute_force_lockout_and_2fa(client, capsys):
     dash = client.get("/patient/dashboard")
     assert dash.status_code == 200
     assert "Bob Lim" in dash.text
+
+
+def _request_otp(client: TestClient, email: str, capsys) -> str:
+    """Pass the password step and return the OTP printed to the server console."""
+    csrf = _extract_csrf(client.get("/login").text)
+    resp = client.post(
+        "/login",
+        data={"email": email, "password": "SecureCare#2026", "csrf_token": csrf},
+        follow_redirects=False,
+    )
+    assert resp.headers["location"] == "/verify-2fa"
+    return re.search(r"6-Digit OTP for [^:]+:\s*(\d{6})", capsys.readouterr().out).group(1)
+
+
+def _submit_otp(client: TestClient, code: str):
+    csrf = _extract_csrf(client.get("/verify-2fa").text)
+    return client.post(
+        "/verify-2fa",
+        data={"otp_code": code, "csrf_token": csrf},
+        follow_redirects=False,
+    )
+
+
+def test_expired_otp_is_rejected(client, capsys):
+    email = "patient1@securecare.local"
+    otp = _request_otp(client, email, capsys)
+
+    # Move the stored expiry into the past instead of waiting five minutes.
+    with SessionLocal() as db:
+        user = db.query(User).filter_by(email=email).one()
+        user.otp_expires_at = utcnow() - timedelta(seconds=1)
+        db.commit()
+
+    # The code itself is correct, so only the expiry can cause the refusal.
+    resp = _submit_otp(client, otp)
+    assert resp.status_code == 401
+    assert "OTP has expired" in resp.text
+    assert client.get("/patient/dashboard", follow_redirects=False).headers["location"] == "/login"
+    with SessionLocal() as db:
+        assert db.query(User).filter_by(email=email).one().otp_hash is None
+        assert db.query(AuditLog).filter_by(event_type="OTP_FAILED").count() == 1
+
+
+def test_otp_is_invalidated_after_five_wrong_codes(client, capsys):
+    email = "patient1@securecare.local"
+    otp = _request_otp(client, email, capsys)
+    wrong = "000000" if otp != "000000" else "111111"
+
+    for remaining in (4, 3, 2, 1, 0):
+        resp = _submit_otp(client, wrong)
+        assert resp.status_code == 401
+        assert f"{remaining} attempt(s) remaining" in resp.text
+
+    # The correct code no longer works once the attempt limit is reached.
+    blocked = _submit_otp(client, otp)
+    assert blocked.status_code == 401
+    assert "Too many invalid OTP attempts" in blocked.text
+    assert client.get("/patient/dashboard", follow_redirects=False).headers["location"] == "/login"
+
+    # Signing in again issues a new code that works.
+    fresh = _request_otp(client, email, capsys)
+    assert _submit_otp(client, fresh).headers["location"] == "/patient/dashboard"
 
 
 def test_rbac_and_anti_idor_403_and_audit_logging(client, capsys):
