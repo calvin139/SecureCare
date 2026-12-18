@@ -1,6 +1,5 @@
 import csv
 import io
-import re
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy import func, or_
@@ -12,12 +11,11 @@ from app.security.audit import log_security_event
 from app.security.auth import is_account_locked, verify_csrf
 from app.security.passwords import hash_password, validate_password_strength
 from app.security.rbac import require_roles
-from app.security.sanitizer import csv_safe_cell, sanitize_email, sanitize_phone, sanitize_text
+from app.security.sanitizer import csv_safe_cell, is_valid_email, sanitize_email, sanitize_phone, sanitize_text
 from app.web import render_template
 
 router = APIRouter()
 
-EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 ALLOWED_ROLES = {"patient", "doctor", "admin"}
 
 
@@ -134,7 +132,7 @@ def admin_create_user(
     errors: list[str] = []
     if len(clean_name) < 2:
         errors.append("Full name must be at least 2 characters.")
-    if not EMAIL_REGEX.match(clean_email):
+    if not is_valid_email(clean_email):
         errors.append("Valid email address is required.")
     if clean_role not in ALLOWED_ROLES:
         errors.append("Invalid role selected.")
