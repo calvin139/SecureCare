@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Nursing Queue{% endblock %}
+{% block content %}
+<div class="max-w-4xl mx-auto">
+  <h1 class="text-2xl font-bold text-slate-900">Nursing Queue</h1>
+  <p class="mt-1 mb-6 text-sm text-slate-600">Confirmed appointments assigned to you.</p>
+  <div class="bg-white rounded-xl border border-slate-200 shadow-xs divide-y divide-slate-100">
+    {% for case in cases %}
+      <div class="p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="font-semibold text-slate-900">{{ case.patient_name }}</p>
+          <p class="text-sm text-slate-600">Appointment #{{ case.id }} &middot; Dr. {{ case.doctor_name }}</p>
+          <p class="text-xs text-slate-500">{{ case.appointment_time|format_utc }}</p>
+        </div>
+        <div class="flex items-center gap-3">
+          {% if case.submitted %}
+            <span class="text-xs font-semibold px-2 py-1 rounded bg-emerald-50 text-emerald-800">Intake submitted</span>
+          {% endif %}
+          <a href="/nurse/appointments/{{ case.id }}" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium">Open intake</a>
+        </div>
+      </div>
+    {% else %}
+      <p class="p-8 text-center text-sm text-slate-600">No confirmed appointments are assigned to you.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

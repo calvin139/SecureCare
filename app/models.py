@@ -16,7 +16,7 @@ class User(Base):
     full_name = Column(String(120), nullable=False)
     email = Column(String(180), unique=True, index=True, nullable=False)
     password_hash = Column(String(255), nullable=False)
-    role = Column(String(20), nullable=False, default="patient")  # patient | doctor | admin
+    role = Column(String(20), nullable=False, default="patient")  # patient | doctor | nurse | admin
     specialty = Column(String(120), nullable=True)
     phone = Column(String(30), nullable=True)
     is_active = Column(Boolean, nullable=False, default=True)
@@ -66,6 +66,24 @@ class Appointment(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
+
+
+class NurseAssignment(Base):
+    __tablename__ = "nurse_assignments"
+
+    appointment_id = Column(Integer, ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True)
+    nurse_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    nurse = relationship("User", foreign_keys=[nurse_id])
+
+
+class NursingIntake(Base):
+    __tablename__ = "nursing_intakes"
+
+    appointment_id = Column(Integer, ForeignKey("appointments.id", ondelete="CASCADE"), primary_key=True)
+    nurse_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    note_encrypted = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    nurse = relationship("User", foreign_keys=[nurse_id])
 
 
 class MedicalRecord(Base):

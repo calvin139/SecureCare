@@ -16,7 +16,7 @@ from app.web import render_template
 
 router = APIRouter()
 
-ALLOWED_ROLES = {"patient", "doctor", "admin"}
+ALLOWED_ROLES = {"patient", "doctor", "nurse", "admin"}
 
 
 @router.get("/admin/dashboard")
@@ -28,6 +28,7 @@ def admin_dashboard(
     total_users = db.query(func.count(User.id)).scalar() or 0
     patient_count = db.query(func.count(User.id)).filter(User.role == "patient").scalar() or 0
     doctor_count = db.query(func.count(User.id)).filter(User.role == "doctor").scalar() or 0
+    nurse_count = db.query(func.count(User.id)).filter(User.role == "nurse").scalar() or 0
     appointment_count = db.query(func.count(Appointment.id)).scalar() or 0
     encrypted_record_count = db.query(func.count(MedicalRecord.id)).scalar() or 0
     critical_events_count = db.query(func.count(AuditLog.id)).filter(AuditLog.severity == "CRITICAL").scalar() or 0
@@ -62,6 +63,7 @@ def admin_dashboard(
                 "total_users": total_users,
                 "patient_count": patient_count,
                 "doctor_count": doctor_count,
+                "nurse_count": nurse_count,
                 "appointment_count": appointment_count,
                 "encrypted_record_count": encrypted_record_count,
                 "critical_events_count": critical_events_count,

@@ -3,10 +3,11 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.models import Appointment, MedicalRecord, User
+from app.routes.nurse_routes import doctor_nursing_context
 from app.security.audit import log_security_event
 from app.security.crypto import decrypt_phi
 from app.security.rbac import (
-    require_authenticated_user,
+    require_roles,
     verify_appointment_ownership,
     verify_record_ownership,
 )
@@ -19,7 +20,7 @@ router = APIRouter()
 def view_appointment_detail(
     appointment_id: int,
     request: Request,
-    user: User = Depends(require_authenticated_user),
+    user: User = Depends(require_roles("patient", "doctor", "admin")),
     db: Session = Depends(get_db),
 ):
     appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request, allow_admin=False)
@@ -33,11 +34,16 @@ def view_appointment_detail(
         .filter(Appointment.id == appt.id)
         .first()
     )
-    template_name = "doctor/appointment_detail.html" if user.role == "doctor" else "patient/appointment_detail.html"
+    context = {"current_user": user, "appointment": appt}
+    if user.role == "doctor":
+        context.update(doctor_nursing_context(db, request, user, appt))
+        template_name = "doctor/appointment_detail.html"
+    else:
+        template_name = "patient/appointment_detail.html"
     return render_template(
         request,
         template_name,
-        {"current_user": user, "appointment": appt},
+        context,
     )
 
 
@@ -45,7 +51,7 @@ def view_appointment_detail(
 def view_record_detail(
     record_id: int,
     request: Request,
-    user: User = Depends(require_authenticated_user),
+    user: User = Depends(require_roles("patient", "doctor", "admin")),
     db: Session = Depends(get_db),
 ):
     record = verify_record_ownership(db, record_id=record_id, user=user, request=request)
@@ -95,7 +101,7 @@ def view_record_detail(
 def api_get_appointment(
     appointment_id: int,
     request: Request,
-    user: User = Depends(require_authenticated_user),
+    user: User = Depends(require_roles("patient", "doctor", "admin")),
     db: Session = Depends(get_db),
 ):
     appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request, allow_admin=False)
@@ -113,7 +119,7 @@ def api_get_appointment(
 def api_get_record(
     record_id: int,
     request: Request,
-    user: User = Depends(require_authenticated_user),
+    user: User = Depends(require_roles("patient", "doctor", "admin")),
     db: Session = Depends(get_db),
 ):
     record = verify_record_ownership(db, record_id=record_id, user=user, request=request)

@@ -66,6 +66,8 @@ def render_template(
 def dashboard_url_for_role(role: str) -> str:
     if role == "doctor":
         return "/doctor/dashboard"
+    if role == "nurse":
+        return "/nurse/dashboard"
     if role == "admin":
         return "/admin/dashboard"
     return "/patient/dashboard"

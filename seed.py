@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from app.database import Base, SessionLocal, engine
-from app.models import Appointment, AuditLog, MedicalRecord, User, utcnow
+from app.models import Appointment, AuditLog, MedicalRecord, NurseAssignment, User, utcnow
 from app.security.crypto import encrypt_phi
 from app.security.passwords import hash_password
 
@@ -59,7 +59,11 @@ def seed_database() -> None:
             is_active=True,
         )
 
-        db.add_all([patient1, patient2, doctor1, doctor2, admin])
+        nurse1 = User(full_name="Nadia Lee", email="nurse1@securecare.local",
+                      password_hash=demo_password_hash, role="nurse")
+        nurse2 = User(full_name="Hannah Lim", email="nurse2@securecare.local",
+                      password_hash=demo_password_hash, role="nurse")
+        db.add_all([patient1, patient2, doctor1, doctor2, admin, nurse1, nurse2])
         db.commit()
         for u in (patient1, patient2, doctor1, doctor2, admin):
             db.refresh(u)
@@ -98,6 +102,8 @@ def seed_database() -> None:
         db.commit()
         for a in (appt1, appt2, appt3, appt4):
             db.refresh(a)
+
+        db.add(NurseAssignment(appointment_id=appt3.id, nurse_id=nurse1.id))
 
         rec1 = MedicalRecord(
             appointment_id=appt1.id,
@@ -184,6 +190,8 @@ def seed_database() -> None:
         print("  Patient 2 : patient2@securecare.local (Record #2)")
         print("  Doctor 1  : doctor1@securecare.local  (General Practice)")
         print("  Doctor 2  : doctor2@securecare.local  (Cardiology)")
+        print("  Nurse 1   : nurse1@securecare.local   (Assigned to Appointment #3)")
+        print("  Nurse 2   : nurse2@securecare.local   (Empty queue)")
         print("  Admin     : admin@securecare.local    (Audit Logs & Users)")
         print("=" * 64)
     finally:

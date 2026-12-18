@@ -52,5 +52,36 @@
       </a>
     {% endif %}
   </div>
+  <section class="mt-6 border-t border-slate-100 pt-5 space-y-3" aria-labelledby="nursing-heading">
+    <h2 id="nursing-heading" class="font-semibold text-slate-900">Nursing Handoff</h2>
+    <p class="text-sm text-slate-600">
+      {% if nurse_assignment %}
+        Assigned to {{ nurse_assignment.nurse.full_name }}{% if not nurse_assignment.nurse.is_active %} (inactive){% endif %}.
+      {% else %}
+        No nurse assigned.
+      {% endif %}
+    </p>
+    {% if can_assign_nurse %}
+      <form method="post" action="/doctor/appointments/{{ appointment.id }}/nurse" class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label for="nurse_id" class="text-xs font-medium text-slate-700">Nurse</label>
+        <select id="nurse_id" name="nurse_id" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs bg-white">
+          <option value="0">Unassigned</option>
+          {% for nurse in active_nurses %}
+            <option value="{{ nurse.id }}" {% if nurse_assignment and nurse_assignment.nurse_id == nurse.id %}selected{% endif %}>{{ nurse.full_name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium cursor-pointer">Save assignment</button>
+      </form>
+    {% endif %}
+    {% if nursing_intake %}
+      <div class="rounded-lg bg-slate-50 p-4 text-sm">
+        <p class="text-xs text-slate-600">Submitted by {{ nursing_intake.nurse.full_name }} &middot; {{ nursing_intake.created_at|format_utc }}</p>
+        <p class="mt-2 whitespace-pre-wrap break-words">{{ nursing_note }}</p>
+      </div>
+    {% else %}
+      <p class="text-sm text-slate-500">No intake has been submitted.</p>
+    {% endif %}
+  </section>
 </div>
 {% endblock %}

@@ -13,9 +13,9 @@ SecureCare is a defense-in-depth clinic appointment and Electronic Medical Recor
    - 5-attempt consecutive brute-force lockout (`HTTP 423`, 15-minute lock).
    - 6-digit 2FA OTP challenge printed to the server terminal console with HMAC-SHA256 verification.
 2. **Strict RBAC & Anti-IDOR Ownership Checks**
-   - Role isolation for `patient`, `doctor`, and `admin` portals.
+   - Role isolation for `patient`, `doctor`, `nurse`, and `admin` portals.
    - Per-record ownership checks returning `HTTP 403 Forbidden` when accessing another user's appointment or EMR (`/appointments/{id}`, `/records/{id}`, `/api/...`).
-   - Least-privilege restriction preventing Admins from decrypting clinical PHI.
+   - Least privilege keeps medical records outside the nurse and administrator roles. Nursing access is scoped to confirmed appointments assigned by their doctor.
 3. **AES-256-GCM Encryption at Rest**
    - `diagnosis`, `prescription`, and `clinical_notes` are encrypted using `AESGCM` with a 256-bit key (`SECURECARE_AES_KEY`), fresh 96-bit nonces, and per-patient Additional Authenticated Data (AAD).
 4. **SQLi & XSS Defense-in-Depth**
@@ -36,13 +36,32 @@ python run.py
 
 Open `http://127.0.0.1:8000` in your browser and check the terminal console for the 6-digit 2FA OTP after submitting login credentials.
 
+On macOS/Linux, use `source .venv/bin/activate` instead of the PowerShell activation
+command. Use Python 3.10 or later. The demo credentials and console OTP are for
+local use with the synthetic seed data.
+
 ### Seeded Demo Accounts (Password: `SecureCare#2026`)
 - **Patients:** `patient1@securecare.local`, `patient2@securecare.local`
 - **Doctors:** `doctor1@securecare.local`, `doctor2@securecare.local`
+- **Nurses:** `nurse1@securecare.local` (assigned to #3), `nurse2@securecare.local` (empty queue)
 - **Admin:** `admin@securecare.local`
+
+## Nursing Workflow
+
+1. The administrator creates nurse accounts in **Users & Lockouts**. Public registration creates patient accounts.
+2. The doctor opens one of their appointments, confirms it, and uses **Nursing Handoff** to assign an active nurse. Selecting **Unassigned** removes access. Reassignment replaces the previous nurse's access.
+3. The assigned nurse opens the case from **Nursing Queue** and submits one intake note of up to 1,000 characters. The queue shows the patient name, doctor name, scheduled time, and submission status. Nurse pages exclude contact details and the clinical record.
+4. The appointment doctor reads the decrypted handoff on the appointment page. Reassignment preserves the handoff, including the submitting nurse and timestamp. Changing the appointment away from Confirmed suspends nurse access.
+5. The administrator filters **Security Audit Logs** for `NURSE_ASSIGNED`, `NURSE_ASSIGNMENT_REVOKED`, `NURSING_CASE_VIEWED`, `NURSING_INTAKE_SUBMITTED`, `NURSING_INTAKE_VIEWED`, `NURSING_ACCESS_BLOCKED`, or `CSRF_BLOCKED`.
+
+On an existing database, normal startup creates the two added tables. Provision
+nurses from the administrator screen and assign them from the doctor screen.
+The seed script skips databases that already contain users.
 
 ## Running Security Tests
 
 ```powershell
-pytest -v
+python -m pytest -v
 ```
+
+The suite uses a temporary SQLite database isolated from the application database.

@@ -49,3 +49,24 @@
 |  - [medical_records] (AES-256-GCM encrypted diagnosis/notes)      |
 |  - [audit_logs] (Append-only security event trail)                |
 +-------------------------------------------------------------------+
+## Nursing Handoff
+
+The nurse portal projects only the scheduled time, patient and doctor display
+names, and intake status for confirmed appointments with a matching
+`nurse_assignments.nurse_id`. The same scope is enforced on detail and write
+requests. Nurse requests to the shared appointment and EMR routes are rejected
+by their role dependency.
+
+`nurse_assignments` holds the current appointment-to-nurse grant. The owning
+doctor assigns an active nurse or removes the grant using a signed CSRF token.
+`nursing_intakes` stores one handoff per appointment, with the submitting nurse,
+UTC timestamp, and AES-256-GCM ciphertext. The note uses additional authenticated
+data derived from the patient ID and the appointment-specific nursing intake
+field. Only the appointment doctor reads its plaintext. Both tables use the
+appointment foreign key as their primary key and are created on startup.
+
+Assignment changes and submissions acquire a write lock on the appointment
+before checking state. Each change commits with its audit event. The audit
+events carry identity and resource metadata. Nursing note text stays out of
+those events. The nurse role has no administrative or diagnosis/prescription
+write permissions.

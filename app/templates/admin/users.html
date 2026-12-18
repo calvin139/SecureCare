@@ -78,7 +78,7 @@
 
   <section class="bg-white rounded-xl border border-slate-200 shadow-xs p-6">
     <h2 class="font-semibold text-slate-900 mb-1">Provision Staff / User</h2>
-    <p class="text-xs text-slate-500 mb-4">Only Admins can create Doctor or Admin accounts.</p>
+    <p class="text-xs text-slate-500 mb-4">Only administrators can provision staff accounts.</p>
 
     <form method="post" action="/admin/users/create" class="space-y-3 text-sm">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -94,6 +94,7 @@
         <label for="role" class="block text-xs font-medium text-slate-700 mb-1">Role</label>
         <select id="role" name="role" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
           <option value="doctor" {% if form_data and form_data.role == 'doctor' %}selected{% endif %}>Doctor</option>
+          <option value="nurse" {% if form_data and form_data.role == 'nurse' %}selected{% endif %}>Nurse</option>
           <option value="patient" {% if form_data and form_data.role == 'patient' %}selected{% endif %}>Patient</option>
           <option value="admin" {% if form_data and form_data.role == 'admin' %}selected{% endif %}>Admin</option>
         </select>

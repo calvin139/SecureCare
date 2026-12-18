@@ -6,7 +6,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from app.config import settings
 from app.database import Base, SessionLocal, engine
 from app.models import User
-from app.routes import admin_routes, auth_routes, doctor_routes, patient_routes, shared_routes
+from app.routes import admin_routes, auth_routes, doctor_routes, nurse_routes, patient_routes, shared_routes
 from app.security.auth import SESSION_COOKIE, decode_session_token
 from app.security.rbac import AuthRedirectException
 from app.web import dashboard_url_for_role, render_template
@@ -51,6 +51,7 @@ app.mount("/static", StaticFiles(directory=str(settings.BASE_DIR / "app" / "stat
 app.include_router(auth_routes.router)
 app.include_router(patient_routes.router)
 app.include_router(doctor_routes.router)
+app.include_router(nurse_routes.router)
 app.include_router(shared_routes.router)
 app.include_router(admin_routes.router)
 

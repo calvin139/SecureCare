@@ -22,6 +22,8 @@
             <a href="/patient/book" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Book Appointment</a>
           {% elif current_user.role == 'doctor' %}
             <a href="/doctor/dashboard" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Doctor Schedule &amp; EMR</a>
+          {% elif current_user.role == 'nurse' %}
+            <a href="/nurse/dashboard" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Nursing Queue</a>
           {% elif current_user.role == 'admin' %}
             <a href="/admin/dashboard" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Overview</a>
             <a href="/admin/users" class="px-3 py-1.5 rounded-md hover:bg-slate-800 text-slate-200 hover:text-white transition">Users &amp; Lockouts</a>

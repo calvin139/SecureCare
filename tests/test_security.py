@@ -1,16 +1,11 @@
 import re
-import sqlite3
-import tempfile
-from pathlib import Path
 
 import pytest
 from cryptography.exceptions import InvalidTag
 from fastapi.testclient import TestClient
 
-from app.config import settings
 from app.database import Base, SessionLocal, engine
-from app.models import AuditLog, MedicalRecord, User
-from app.security.auth import issue_otp
+from app.models import AuditLog, MedicalRecord, NursingIntake, User
 from app.security.crypto import decrypt_phi, encrypt_phi
 from app.security.passwords import validate_password_strength
 from app.security.sanitizer import is_valid_email
@@ -24,8 +19,8 @@ def _extract_csrf(html: str) -> str:
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
-    # Re-seed clean state in clinic.db for isolated test run? Better: point SQLAlchemy or test on fresh tables!
+def client():
+    # The test-only database is configured in conftest.py.
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     seed_database()
@@ -214,3 +209,129 @@ def test_centralized_email_validation():
     assert is_valid_email("missing-domain@") is False
     assert is_valid_email("") is False
     assert is_valid_email(None) is False
+
+
+DEMO_PASSWORD = "SecureCare#2026"
+
+
+def _sign_in_as(client, account, capsys):
+    client.cookies.clear()
+    _login_with_2fa(client, f"{account}@securecare.local", DEMO_PASSWORD, capsys)
+
+
+def test_nursing_handoff_permissions_and_encrypted_storage(client, capsys):
+    _sign_in_as(client, "nurse1", capsys)
+    dashboard = client.get("/")
+    assert dashboard.url.path == "/nurse/dashboard"
+    assert "Alice Tan" in dashboard.text
+    assert "Bob Lim" not in dashboard.text
+    case = client.get("/nurse/appointments/3")
+    assert case.status_code == 200
+    for private_value in ("cardiovascular wellness", "patient1@securecare.local", "+60 12-301"):
+        assert private_value not in case.text
+    for path in ("/records/1", "/api/records/1", "/appointments/3", "/api/appointments/3", "/admin/audit-logs"):
+        assert client.get(path).status_code == 403
+
+    note = "Patient checked in and is ready for consultation."
+    path = "/nurse/appointments/3/intake"
+    assert client.post(path, data={"note": note}).status_code == 403
+    csrf = _extract_csrf(case.text)
+    assert client.post(path, data={"note": " " * 3, "csrf_token": csrf}).status_code == 400
+    assert client.post(path, data={"note": "x" * 1001, "csrf_token": csrf}).status_code == 400
+    saved = client.post(path, data={"note": note, "csrf_token": csrf})
+    assert saved.status_code == 200
+    assert "Intake submitted to the assigned doctor" in saved.text
+    assert note not in saved.text
+    assert client.post(path, data={"note": "Replacement", "csrf_token": csrf}).status_code == 409
+
+    with SessionLocal() as db:
+        row = db.get(NursingIntake, 3)
+        assert row.note_encrypted.startswith("v1:")
+        assert note not in row.note_encrypted
+        with pytest.raises(InvalidTag):
+            decrypt_phi(row.note_encrypted, patient_id=1, field_name="nursing_intake:4")
+        handoff = db.query(AuditLog).filter_by(event_type="NURSING_INTAKE_SUBMITTED").one()
+        assert handoff.actor_role == "nurse"
+        assert handoff.target_resource == "appointment:3"
+        assert not handoff.details
+
+    _sign_in_as(client, "doctor2", capsys)
+    assert note in client.get("/appointments/3").text
+    _sign_in_as(client, "patient1", capsys)
+    assert note not in client.get("/appointments/3").text
+    _sign_in_as(client, "admin", capsys)
+    assert client.get("/appointments/3").status_code == 403
+    audit = client.get("/admin/audit-logs")
+    assert audit.status_code == 200
+    assert "NURSING_INTAKE_SUBMITTED" in audit.text
+    assert "NURSING_INTAKE_VIEWED" in audit.text
+    assert "CSRF_BLOCKED" in audit.text
+    assert note not in audit.text
+
+
+def test_nursing_assignment_scope_and_revocation(client, capsys):
+    path = "/doctor/appointments/3/nurse"
+    _sign_in_as(client, "doctor1", capsys)
+    csrf = _extract_csrf(client.get("/doctor/dashboard").text)
+    assert client.post(path, data={"nurse_id": 7, "csrf_token": csrf}).status_code == 403
+
+    _sign_in_as(client, "nurse2", capsys)
+    queue = client.get("/nurse/dashboard")
+    assert "No confirmed appointments" in queue.text
+    assert client.get("/nurse/appointments/3").status_code == 404
+    assert client.get("/nurse/appointments/9999").status_code == 404
+    csrf = _extract_csrf(queue.text)
+    assert client.post("/nurse/appointments/3/intake", data={"csrf_token": csrf, "note": "Observation"}).status_code == 404
+    assert client.post(path, data={"nurse_id": 7, "csrf_token": csrf}).status_code == 403
+
+    _sign_in_as(client, "doctor2", capsys)
+    detail = client.get("/appointments/3")
+    csrf = _extract_csrf(detail.text)
+    assert client.post(path, data={"nurse_id": 7}).status_code == 403
+    assert client.post(path, data={"nurse_id": 1, "csrf_token": csrf}).status_code == 400
+    assert client.post(path, data={"nurse_id": 7, "csrf_token": csrf}, follow_redirects=False).status_code == 303
+
+    _sign_in_as(client, "nurse1", capsys)
+    assert client.get("/nurse/appointments/3").status_code == 404
+    _sign_in_as(client, "nurse2", capsys)
+    assert client.get("/nurse/appointments/3").status_code == 200
+
+    _sign_in_as(client, "doctor2", capsys)
+    csrf = _extract_csrf(client.get("/appointments/3").text)
+    assert client.post(path, data={"nurse_id": 0, "csrf_token": csrf}, follow_redirects=False).status_code == 303
+    _sign_in_as(client, "nurse2", capsys)
+    assert client.get("/nurse/appointments/3").status_code == 404
+
+    _sign_in_as(client, "admin", capsys)
+    for event in ("NURSE_ASSIGNED", "NURSE_ASSIGNMENT_REVOKED", "NURSING_ACCESS_BLOCKED"):
+        assert event in client.get("/admin/audit-logs", params={"event_type": event}).text
+
+
+def test_nurse_provisioning_is_admin_only_and_deactivation_is_enforced(client, capsys):
+    csrf = _extract_csrf(client.get("/register").text)
+    form = {
+        "full_name": "New Staff", "email": "new-nurse@example.com", "role": "nurse",
+        "password": DEMO_PASSWORD, "confirm_password": DEMO_PASSWORD, "csrf_token": csrf,
+    }
+    assert client.post("/register", data=form, follow_redirects=False).status_code == 303
+    with SessionLocal() as db:
+        assert db.query(User).filter_by(email=form["email"]).one().role == "patient"
+
+    _sign_in_as(client, "nurse1", capsys)
+    import httpx
+    nurse_cookies = httpx.Cookies(client.cookies)
+    assert client.post("/admin/users/create", data=form).status_code == 403
+
+    _sign_in_as(client, "admin", capsys)
+    csrf = _extract_csrf(client.get("/admin/users").text)
+    form.update(email="provisioned-nurse@example.com", csrf_token=csrf)
+    assert client.post("/admin/users/create", data=form, follow_redirects=False).status_code == 303
+    with SessionLocal() as db:
+        assert db.query(User).filter_by(email=form["email"]).one().role == "nurse"
+        nurse_id = db.query(User).filter_by(email="nurse1@securecare.local").one().id
+    assert client.post(f"/admin/users/{nurse_id}/toggle-active", data={"csrf_token": csrf}, follow_redirects=False).status_code == 303
+
+    client.cookies = nurse_cookies
+    response = client.get("/nurse/dashboard", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"

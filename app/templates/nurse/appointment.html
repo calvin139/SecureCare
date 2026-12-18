@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Intake for Appointment {{ case.id }}{% endblock %}
+{% block content %}
+<section class="max-w-2xl mx-auto bg-white rounded-xl border border-slate-200 shadow-xs p-6 sm:p-8">
+  <a href="/nurse/dashboard" class="text-xs font-medium text-teal-600 hover:text-teal-700">&larr; Nursing Queue</a>
+  <h1 class="mt-2 text-2xl font-bold text-slate-900">Intake for Appointment #{{ case.id }}</h1>
+  <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-5 text-sm">
+    <div><dt class="text-slate-500">Patient</dt><dd>{{ case.patient_name }}</dd></div>
+    <div><dt class="text-slate-500">Doctor</dt><dd>{{ case.doctor_name }}</dd></div>
+    <div><dt class="text-slate-500">Scheduled time</dt><dd>{{ case.appointment_time|format_utc }}</dd></div>
+  </dl>
+  {% if case.submitted %}
+    <p class="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">Intake submitted to the assigned doctor.</p>
+  {% else %}
+    <form method="post" action="/nurse/appointments/{{ case.id }}/intake" class="space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <label for="note" class="block text-sm font-semibold">Intake note</label>
+      <p id="note-help" class="text-sm text-slate-600">Record brief observations for the assigned doctor. You can submit one note of up to 1,000 characters.</p>
+      <textarea id="note" name="note" rows="5" maxlength="1000" required aria-describedby="note-help" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+      <button type="submit" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium cursor-pointer">Submit intake</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}
