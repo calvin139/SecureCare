@@ -47,7 +47,7 @@
       <a href="/records/{{ appointment.medical_record.id }}" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium">
         Open Encrypted EMR #{{ appointment.medical_record.id }}
       </a>
-    {% elif appointment.status != 'cancelled' %}
+    {% elif appointment.status in ('confirmed', 'completed') %}
       <a href="/doctor/appointments/{{ appointment.id }}/record/new" class="px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium">
         + Create Encrypted EMR
       </a>

@@ -53,6 +53,7 @@
 +-------------------------------------------------------------------+
 |                   Data Tier: SQLite (clinic.db)                   |
 |  - users              Argon2id password hash, lockout, OTP state  |
+|  - login_tickets      pending challenges and active sessions      |
 |  - appointments       linked to patient and doctor                |
 |  - medical_records    AES-256-GCM encrypted clinical fields       |
 |  - nurse_assignments  current nurse for an appointment            |
@@ -64,6 +65,21 @@
 The OTP is printed to the server terminal because this is a local demonstration.
 It is not sent by email or SMS. The application only adds audit rows and has no
 route that edits or deletes them, but someone with direct database access could.
+
+## Authentication and clinical reads
+
+Only the most recent pending sign-in for each user is current. Each resend
+replaces the code within the original five-minute window and shares the same
+five attempts. At most three resends are allowed. Verification serializes on
+the account before consuming the pending ticket and issuing the session. Each
+authenticated request requires a signed, unexpired token and its live database
+ticket. Logout deletes the current ticket. Lockout or deactivation clears all
+tickets and pending OTP state. New sign-ins remove expired tickets.
+
+Patient and doctor dashboards list EMR metadata. The record page, doctor
+edit form and JSON API verify ownership before decrypting fields. The application
+logs the read after it verifies the content. If the content fails verification,
+the response withholds all clinical fields and logs a critical event.
 
 ## Nursing Handoff
 
@@ -84,5 +100,7 @@ appointment foreign key as their primary key and are created on startup.
 Assignment changes and submissions acquire a write lock on the appointment
 before checking state. Each change commits with its audit event. The audit
 events carry identity and resource metadata. Nursing note text stays out of
-those events. The nurse role has no administrative or diagnosis/prescription
+those events. Rescheduling, cancellation or completion removes the assignment.
+Creating the first EMR requires a confirmed or completed appointment and closes
+nursing access as part of the same transaction. The nurse role has no administrative or diagnosis/prescription
 write permissions.

@@ -5,8 +5,7 @@ from app.appointments import DOCTOR_TRANSITIONS, OPEN_STATUSES
 from app.database import get_db
 from app.models import Appointment, MedicalRecord, NursingIntake, User
 from app.routes.nurse_routes import doctor_nursing_context
-from app.security.audit import log_security_event
-from app.security.crypto import decrypt_phi
+from app.security.clinical import read_medical_record
 from app.security.rbac import (
     require_roles,
     verify_appointment_ownership,
@@ -72,22 +71,7 @@ def view_record_detail(
         .first()
     )
 
-    decrypted = {
-        "diagnosis": decrypt_phi(record.diagnosis_encrypted, patient_id=record.patient_id, field_name="diagnosis"),
-        "prescription": decrypt_phi(record.prescription_encrypted, patient_id=record.patient_id, field_name="prescription"),
-        "clinical_notes": decrypt_phi(record.clinical_notes_encrypted, patient_id=record.patient_id, field_name="clinical_notes"),
-    }
-
-    log_security_event(
-        db,
-        event_type="EMR_VIEWED",
-        severity="INFO",
-        status="SUCCESS",
-        actor=user,
-        target_resource=f"record:{record.id}",
-        details=f"{user.role.capitalize()} accessed decrypted EMR for patient:{record.patient_id}.",
-        request=request,
-    )
+    decrypted = read_medical_record(db, request, user, record)
 
     msg = "Encrypted medical record saved successfully (AES-256-GCM)." if request.query_params.get("saved") == "1" else None
     template_name = "doctor/record_detail.html" if user.role == "doctor" else "patient/record_detail.html"
@@ -129,22 +113,10 @@ def api_get_record(
     db: Session = Depends(get_db),
 ):
     record = verify_record_ownership(db, record_id=record_id, user=user, request=request)
-    log_security_event(
-        db,
-        event_type="EMR_VIEWED",
-        severity="INFO",
-        status="SUCCESS",
-        actor=user,
-        target_resource=f"record:{record.id}",
-        details=f"API EMR read by {user.role}.",
-        request=request,
-    )
     return {
         "id": record.id,
         "appointment_id": record.appointment_id,
         "patient_id": record.patient_id,
         "doctor_id": record.doctor_id,
-        "diagnosis": decrypt_phi(record.diagnosis_encrypted, patient_id=record.patient_id, field_name="diagnosis"),
-        "prescription": decrypt_phi(record.prescription_encrypted, patient_id=record.patient_id, field_name="prescription"),
-        "clinical_notes": decrypt_phi(record.clinical_notes_encrypted, patient_id=record.patient_id, field_name="clinical_notes"),
+        **read_medical_record(db, request, user, record),
     }

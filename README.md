@@ -11,7 +11,8 @@ SecureCare is a defense-in-depth clinic appointment and Electronic Medical Recor
    - 12+ character strong password policy (uppercase, lowercase, digit, special character, no whitespace).
    - Argon2id password hashing (`argon2-cffi`).
    - 5-attempt consecutive brute-force lockout (`HTTP 423`, 15-minute lock).
-   - 6-digit 2FA OTP challenge printed to the server terminal console with HMAC-SHA256 verification.
+   - Six-digit OTP in the server terminal simulates the second step. A challenge allows five attempts and three resends within five minutes. Resending preserves the deadline and failed attempts.
+   - A signed cookie references a server-side login ticket. Sign-out revokes that session. Lockout and deactivation revoke all outstanding sessions and pending challenges for that user.
 2. **Strict RBAC & Anti-IDOR Ownership Checks**
    - Role isolation for `patient`, `doctor`, `nurse`, and `admin` portals.
    - Per-record ownership checks returning `HTTP 403 Forbidden` when accessing another user's appointment or EMR (`/appointments/{id}`, `/records/{id}`, `/api/...`).
@@ -22,7 +23,7 @@ SecureCare is a defense-in-depth clinic appointment and Electronic Medical Recor
    - Parameterized SQLAlchemy ORM queries across all database operations.
    - `bleach` input sanitization, Jinja2 HTML autoescaping, signed CSRF protection, and strict `Content-Security-Policy` headers (`script-src 'self'`).
 5. **Admin Security Audit Logs Dashboard**
-   - Append-only `audit_logs` table capturing logins, lockouts, OTP events, EMR reads/writes, XSS sanitization, and blocked RBAC/IDOR attempts with filtering and CSV export.
+   - Application-level append-only `audit_logs` table capturing logins, lockouts, OTP events, EMR reads/writes, XSS sanitization, and blocked RBAC/IDOR attempts with filtering and CSV export.
 
 ## Local Setup
 
@@ -51,10 +52,10 @@ local use with the synthetic seed data.
 1. The administrator creates nurse accounts in **Users & Lockouts**. Public registration creates patient accounts.
 2. The doctor opens one of their appointments, confirms it, and uses **Nursing Handoff** to assign an active nurse. Selecting **Unassigned** removes access. Reassignment replaces the previous nurse's access.
 3. The assigned nurse opens the case from **Nursing Queue** and submits one intake note of up to 1,000 characters. The queue shows the patient name, doctor name, scheduled time, and submission status. Nurse pages exclude contact details and the clinical record.
-4. The appointment doctor reads the decrypted handoff on the appointment page. Reassignment preserves the handoff, including the submitting nurse and timestamp. Changing the appointment away from Confirmed suspends nurse access.
+4. The appointment doctor reads the decrypted handoff on the appointment page. Reassignment preserves the handoff, including the submitting nurse and timestamp. Closing or rescheduling a visit removes the assignment. A subsequent confirmation requires the doctor to assign a nurse again.
 5. The administrator filters **Security Audit Logs** for `NURSE_ASSIGNED`, `NURSE_ASSIGNMENT_REVOKED`, `NURSING_CASE_VIEWED`, `NURSING_INTAKE_SUBMITTED`, `NURSING_INTAKE_VIEWED`, `NURSING_ACCESS_BLOCKED`, or `CSRF_BLOCKED`.
 
-On an existing database, normal startup creates the two added tables. Provision
+On an existing database, startup adds missing nursing and login ticket tables. Sessions issued before the login ticket upgrade require a new sign-in. Provision
 nurses from the administrator screen and assign them from the doctor screen.
 The seed script skips databases that already contain users.
 
@@ -75,8 +76,7 @@ python demo.py
 ```
 
 Open `http://127.0.0.1:8000/login` and select a sample account under **Local
-Demo** to fill the email and password. Click **Verify Credentials & Send 2FA
-OTP**, then enter the six-digit code from the running server terminal. Use
+Demo** to fill the email and password. Click **Verify Credentials & Send OTP**, then enter the six-digit code from the running server terminal. Use
 **Switch Account** to return to the chooser. Select the assigned nurse to
 submit intake for Appointment #3, the other nurse to show an empty queue,
 Dr. Marcus Chen to read the handoff, and Administrator to review events.
@@ -99,3 +99,10 @@ documentation is submitted. A successful time change returns the visit to
 Pending for confirmation and removes any existing nurse assignment. Completion
 or cancellation removes the nursing assignment while retaining any submitted
 handoff for the appointment doctor.
+
+The doctor can create an EMR for a confirmed visit or document an already
+completed visit. Saving the first EMR completes a confirmed appointment and
+closes nursing access. Dashboards show record metadata. Opening a record or
+its edit form checks ownership and logs a successful read only after all fields
+are verified. Unreadable clinical data returns HTTP 409 and records a
+`CLINICAL_INTEGRITY_FAILED` event.

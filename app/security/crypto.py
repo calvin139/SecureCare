@@ -20,7 +20,7 @@ _AES_KEY = _load_aes_key()
 
 def encrypt_phi(plaintext: str, *, patient_id: int, field_name: str) -> str:
     """
-    Encrypt sensitive PHI using AES-256-GCM with per-record AAD binding.
+    Encrypt sensitive PHI using AES-256-GCM with patient and field AAD binding.
     Format: v1:<b64_nonce>:<b64_ciphertext_and_tag>
     """
     if plaintext is None:
@@ -37,8 +37,10 @@ def encrypt_phi(plaintext: str, *, patient_id: int, field_name: str) -> str:
 
 def decrypt_phi(token: str | None, *, patient_id: int, field_name: str) -> str:
     """Decrypt AES-256-GCM encrypted PHI and verify AAD & authentication tag."""
-    if not token:
+    if token is None and field_name == "clinical_notes":
         return ""
+    if not token:
+        raise ValueError("Missing ciphertext.")
     parts = token.split(":", 2)
     if len(parts) != 3 or parts[0] != "v1":
         raise ValueError("Unsupported ciphertext format.")

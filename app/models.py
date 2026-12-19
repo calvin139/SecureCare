@@ -46,6 +46,17 @@ class User(Base):
     )
 
 
+class LoginTicket(Base):
+    """A revocable reference for a pending challenge or authenticated session."""
+    __tablename__ = "login_tickets"
+
+    id = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    kind = Column(String(16), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    resends = Column(Integer, nullable=False, default=0)
+
+
 class Appointment(Base):
     __tablename__ = "appointments"
 

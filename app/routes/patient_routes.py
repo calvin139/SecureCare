@@ -10,7 +10,6 @@ from app.database import get_db
 from app.models import Appointment, MedicalRecord, NursingIntake, User
 from app.security.audit import log_security_event
 from app.security.auth import ensure_utc, verify_csrf
-from app.security.crypto import decrypt_phi
 from app.security.rbac import require_roles, verify_appointment_ownership
 from app.security.sanitizer import sanitize_text
 from app.web import render_template
@@ -39,20 +38,6 @@ def patient_dashboard(
         .all()
     )
 
-    decrypted_records = []
-    for rec in records:
-        decrypted_records.append(
-            {
-                "id": rec.id,
-                "appointment_id": rec.appointment_id,
-                "doctor_name": rec.doctor.full_name if rec.doctor else "Unknown",
-                "doctor_specialty": rec.doctor.specialty if rec.doctor else "",
-                "diagnosis": decrypt_phi(rec.diagnosis_encrypted, patient_id=rec.patient_id, field_name="diagnosis"),
-                "prescription": decrypt_phi(rec.prescription_encrypted, patient_id=rec.patient_id, field_name="prescription"),
-                "created_at": rec.created_at,
-            }
-        )
-
     msg = None
     if request.query_params.get("booked") == "1":
         msg = "Appointment booked successfully."
@@ -67,7 +52,7 @@ def patient_dashboard(
         {
             "current_user": user,
             "appointments": appointments,
-            "records": decrypted_records,
+            "records": records,
             "success": msg,
         },
     )

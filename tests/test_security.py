@@ -525,3 +525,152 @@ def test_concurrent_bookings_for_the_same_doctor_accept_one(client, capsys):
         assert sorted(executor.map(book, range(2))) == [303, 409]
     with SessionLocal() as db:
         assert db.query(Appointment).filter_by(doctor_id=4, reason=form["reason"]).count() == 1
+
+
+def test_otp_resend_preserves_deadline_and_attempt_budget(client, capsys):
+    email = "nurse1@securecare.local"
+    code = _request_otp(client, email, capsys)
+    wrong = "000000" if code != "000000" else "111111"
+    with SessionLocal() as db:
+        deadline = db.query(User).filter_by(email=email).one().otp_expires_at
+    assert _submit_otp(client, wrong).status_code == 401
+    form = {"csrf_token": _extract_csrf(client.get("/verify-2fa").text)}
+    for _ in range(3):
+        assert client.post("/verify-2fa/resend", data=form, follow_redirects=False).status_code == 303
+    assert client.post("/verify-2fa/resend", data=form).status_code == 429
+    with SessionLocal() as db:
+        user = db.query(User).filter_by(email=email).one()
+        assert user.otp_attempts == 1
+        assert user.otp_expires_at == deadline
+        assert db.query(AuditLog).filter_by(event_type="OTP_RESENT").count() == 3
+    latest = re.findall(r"6-Digit OTP for [^:]+:\s*(\d{6})", capsys.readouterr().out)[-1]
+    assert _submit_otp(client, latest).headers["location"] == "/nurse/dashboard"
+
+
+def test_pending_login_is_consumed_once_even_with_parallel_requests(client, capsys):
+    code = _request_otp(client, "doctor1@securecare.local", capsys)
+    form = {"csrf_token": _extract_csrf(client.get("/verify-2fa").text), "otp_code": code}
+    cookies = dict(client.cookies)
+
+    def verify(_):
+        with TestClient(client.app, cookies=cookies) as browser:
+            return browser.post("/verify-2fa", data=form, follow_redirects=False).headers["location"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(verify, range(2))) == ["/doctor/dashboard", "/login"]
+    with SessionLocal() as db:
+        assert db.query(AuditLog).filter_by(event_type="LOGIN_SUCCESS").count() == 1
+
+
+def test_logout_and_deactivation_permanently_end_old_sessions(client, capsys):
+    _sign_in_as(client, "patient1", capsys)
+    saved = dict(client.cookies)
+    csrf = _extract_csrf(client.get("/patient/dashboard").text)
+    assert client.post("/logout", data={"csrf_token": csrf}, follow_redirects=False).status_code == 303
+    with TestClient(client.app, cookies=saved) as previous:
+        assert previous.get("/api/records/1").status_code == 401
+
+    _sign_in_as(client, "nurse1", capsys)
+    saved = dict(client.cookies)
+    _sign_in_as(client, "admin", capsys)
+    csrf = _extract_csrf(client.get("/admin/users").text)
+    with SessionLocal() as db:
+        nurse_id = db.query(User).filter_by(email="nurse1@securecare.local").one().id
+    for _ in range(2):
+        response = client.post(f"/admin/users/{nurse_id}/toggle-active", data={"csrf_token": csrf},
+                               follow_redirects=False)
+        assert response.status_code == 303
+    with TestClient(client.app, cookies=saved) as previous:
+        assert previous.get("/nurse/dashboard", follow_redirects=False).headers["location"] == "/login"
+
+
+def test_lockout_cancels_pending_otp_and_expired_lock_gets_new_budget(client, capsys):
+    email = "patient1@securecare.local"
+    otp = _request_otp(client, email, capsys)
+    form = {"email": email, "password": "incorrect", "csrf_token": _extract_csrf(client.get("/login").text)}
+    for expected in (401, 401, 401, 401, 423):
+        assert client.post("/login", data=form).status_code == expected
+    verify = client.post("/verify-2fa", data={"otp_code": otp, "csrf_token": form["csrf_token"]},
+                         follow_redirects=False)
+    assert verify.headers["location"] == "/login"
+    with SessionLocal() as db:
+        user = db.query(User).filter_by(email=email).one()
+        assert user.otp_hash is None
+        user.locked_until = utcnow() - timedelta(seconds=1)
+        db.commit()
+    assert client.post("/login", data=form).status_code == 401
+    with SessionLocal() as db:
+        assert db.query(User).filter_by(email=email).one().failed_login_attempts == 1
+
+
+def test_emr_creation_respects_visit_state_and_closes_the_nursing_grant(client, capsys):
+    _sign_in_as(client, "doctor1", capsys)
+    path = "/doctor/appointments/4/record/new"
+    csrf = _extract_csrf(client.get("/appointments/4").text)
+    form = {"csrf_token": csrf, "diagnosis": "Sample finding", "prescription": "Sample text"}
+    assert path not in client.get("/doctor/dashboard").text
+    for state in ("pending", "cancelled"):
+        if state == "cancelled":
+            client.post("/appointments/4/cancel", data={"csrf_token": csrf})
+        assert client.get(path).status_code == 409
+        assert client.post(path, data=form).status_code == 409
+        with SessionLocal() as db:
+            assert db.get(Appointment, 4).status == state
+            assert db.query(MedicalRecord).filter_by(appointment_id=4).count() == 0
+
+    _sign_in_as(client, "doctor2", capsys)
+    path = "/doctor/appointments/3/record/new"
+    form["csrf_token"] = _extract_csrf(client.get(path).text)
+    created = client.post(path, data=form, follow_redirects=False)
+    assert created.status_code == 303
+    assert "Sample finding" in client.get(created.headers["location"]).text
+    assert "Sample finding" not in client.get("/doctor/dashboard").text
+    assert client.post(path, data=form, follow_redirects=False).headers["location"].endswith("/edit")
+    with SessionLocal() as db:
+        assert db.get(Appointment, 3).status == "completed"
+        assert db.get(NurseAssignment, 3) is None
+        record = db.query(MedicalRecord).filter_by(appointment_id=3).one()
+        assert "Sample finding" not in record.diagnosis_encrypted
+        record_id = record.id
+    _sign_in_as(client, "patient1", capsys)
+    assert "Sample finding" not in client.get("/patient/dashboard").text
+    assert client.get(f"/api/records/{record_id}").json()["diagnosis"] == "Sample finding"
+    _sign_in_as(client, "nurse1", capsys)
+    assert client.get("/nurse/appointments/3").status_code == 404
+
+
+def test_unreadable_fields_are_withheld_and_reported(client, capsys):
+    with SessionLocal() as db:
+        db.get(MedicalRecord, 1).diagnosis_encrypted = "invalid test fixture"
+        db.commit()
+    _sign_in_as(client, "patient1", capsys)
+    assert client.get("/patient/dashboard").status_code == 200
+    for path in ("/records/1", "/api/records/1"):
+        result = client.get(path)
+        assert result.status_code == 409
+        assert "Paracetamol" not in result.text
+        assert "invalid test fixture" not in result.text
+    with SessionLocal() as db:
+        assert db.query(AuditLog).filter_by(event_type="CLINICAL_INTEGRITY_FAILED",
+                                            status="BLOCKED", target_resource="record:1").count() == 2
+        assert db.query(AuditLog).filter_by(event_type="EMR_VIEWED").count() == 0
+
+
+def test_audit_export_is_admin_only_filtered_and_logged(client, capsys):
+    import csv
+    import io
+
+    path = "/admin/audit-logs/export"
+    _sign_in_as(client, "nurse2", capsys)
+    assert client.get(path).status_code == 403
+    assert client.get("/nurse/appointments/3").status_code == 404
+    _sign_in_as(client, "admin", capsys)
+    response = client.get(path, params={"event_type": "NURSING_ACCESS_BLOCKED", "status_filter": "BLOCKED"})
+    assert response.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(response.text)))
+    assert len(rows) == 1
+    assert rows[0]["Target"] == "appointment:3"
+    assert rows[0]["Actor Role"] == "nurse"
+    assert rows[0]["Event Type"] == "NURSING_ACCESS_BLOCKED"
+    with SessionLocal() as db:
+        assert db.query(AuditLog).filter_by(event_type="AUDIT_LOGS_EXPORTED").count() == 1

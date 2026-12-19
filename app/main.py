@@ -5,9 +5,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import settings
 from app.database import Base, SessionLocal, engine
-from app.models import User
 from app.routes import admin_routes, auth_routes, doctor_routes, nurse_routes, patient_routes, shared_routes
-from app.security.auth import SESSION_COOKIE, decode_session_token
+from app.security.auth import get_optional_user
 from app.security.rbac import AuthRedirectException
 from app.web import dashboard_url_for_role, render_template
 
@@ -72,23 +71,15 @@ async def http_exception_handler(request: Request, exc: HTTPException):
         401: "Unauthorized",
         403: "403 Forbidden — Access Denied",
         404: "404 Not Found",
+        409: "Request Conflict",
         423: "Account Locked",
+        429: "Too Many Requests",
     }
     title = titles.get(exc.status_code, f"Error {exc.status_code}")
 
-    current_user = None
-    back_url = "/login"
-    payload = decode_session_token(request.cookies.get(SESSION_COOKIE))
-    if payload and "sub" in payload:
-        db = SessionLocal()
-        try:
-            current_user = db.query(User).filter(User.id == int(payload["sub"])).first()
-            if current_user:
-                back_url = dashboard_url_for_role(current_user.role)
-        except Exception:
-            current_user = None
-        finally:
-            db.close()
+    with SessionLocal() as db:
+        current_user = get_optional_user(request, db)
+        back_url = dashboard_url_for_role(current_user.role) if current_user else "/login"
 
     return render_template(
         request,

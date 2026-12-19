@@ -7,7 +7,8 @@ from app.database import get_db
 from app.models import Appointment, NurseAssignment, NursingIntake, User
 from app.security.audit import log_security_event
 from app.security.auth import verify_csrf
-from app.security.crypto import decrypt_phi, encrypt_phi
+from app.security.clinical import read_fields
+from app.security.crypto import encrypt_phi
 from app.security.rbac import require_roles, verify_appointment_ownership
 from app.security.sanitizer import sanitize_text
 from app.web import render_template
@@ -67,14 +68,11 @@ def doctor_nursing_context(db: Session, request: Request, user: User, appointmen
     intake = db.get(NursingIntake, appointment.id)
     note = None
     if intake is not None:
-        note = decrypt_phi(
-            intake.note_encrypted, patient_id=appointment.patient_id,
-            field_name=_intake_field(appointment.id),
-        )
-        log_security_event(
-            db, event_type="NURSING_INTAKE_VIEWED", actor=user,
-            target_resource=f"appointment:{appointment.id}", request=request,
-        )
+        field = _intake_field(appointment.id)
+        note = read_fields(
+            db, request, user, appointment.patient_id, f"appointment:{appointment.id}",
+            "NURSING_INTAKE_VIEWED", {field: intake.note_encrypted},
+        )[field]
     nurses = []
     if appointment.status == INTAKE_STATUS:
         nurses = (

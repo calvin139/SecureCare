@@ -15,7 +15,11 @@
     </div>
     <p class="mt-1 text-sm text-slate-500">
       Patient: <span class="font-semibold text-slate-700">{{ appointment.patient.full_name }}</span>.
-      All fields are sanitized against XSS and encrypted before writing to SQLite.
+      {% if mode == 'create' and appointment.status == 'confirmed' %}
+        Saving this record completes the visit and closes nursing access.
+      {% else %}
+        SecureCare encrypts the clinical fields before saving.
+      {% endif %}
     </p>
   </div>
 

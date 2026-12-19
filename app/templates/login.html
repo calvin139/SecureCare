@@ -6,7 +6,7 @@
   <div class="lg:col-span-3 bg-white rounded-xl border border-slate-200 shadow-sm p-6 sm:p-8">
     <div class="mb-6">
       <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-teal-50 text-teal-700 border border-teal-200">
-        Step 1 of 2 &middot; Password + 2FA OTP
+        Step 1 of 2 &middot; Password verification
       </span>
       <h1 class="mt-2 text-2xl font-bold text-slate-900">Sign in to SecureCare</h1>
       <p class="mt-1 text-sm text-slate-500">Protected by Argon2id hashing, 5-attempt lockout, and 6-digit console OTP verification.</p>
@@ -43,7 +43,7 @@
       </div>
 
       <button type="submit" class="w-full rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium py-2.5 text-sm transition cursor-pointer">
-        Verify Credentials &amp; Send 2FA OTP
+        Verify Credentials &amp; Send OTP
       </button>
     </form>
 
@@ -67,36 +67,10 @@
     </form>
   </aside>
   {% else %}
-  <aside class="lg:col-span-2 bg-slate-900 text-slate-100 rounded-xl p-6 shadow-sm space-y-4">
-    <div>
-      <h2 class="text-sm font-semibold uppercase tracking-wider text-teal-400">Seeded Demo Accounts</h2>
-      <p class="mt-1 text-xs text-slate-300">After submitting credentials, check the server terminal console for the 6-digit OTP.</p>
-    </div>
-    <div class="space-y-2.5 text-xs">
-      <div class="rounded-lg bg-slate-800/80 p-3 border border-slate-700">
-        <p class="font-semibold text-teal-300">Patients</p>
-        <p class="font-mono text-slate-200 mt-0.5">patient1@securecare.local</p>
-        <p class="font-mono text-slate-200">patient2@securecare.local</p>
-      </div>
-      <div class="rounded-lg bg-slate-800/80 p-3 border border-slate-700">
-        <p class="font-semibold text-sky-300">Doctors</p>
-        <p class="font-mono text-slate-200 mt-0.5">doctor1@securecare.local</p>
-        <p class="font-mono text-slate-200">doctor2@securecare.local</p>
-      </div>
-      <div class="rounded-lg bg-slate-800/80 p-3 border border-slate-700">
-        <p class="font-semibold text-teal-300">Nurses</p>
-        <p class="font-mono text-slate-200 mt-0.5">nurse1@securecare.local</p>
-        <p class="font-mono text-slate-200">nurse2@securecare.local</p>
-      </div>
-      <div class="rounded-lg bg-slate-800/80 p-3 border border-slate-700">
-        <p class="font-semibold text-amber-300">Administrator</p>
-        <p class="font-mono text-slate-200 mt-0.5">admin@securecare.local</p>
-      </div>
-      <div class="rounded-lg bg-slate-800 p-3 border border-slate-700">
-        <p class="text-slate-400">Demo Password (all seeded accounts):</p>
-        <p class="font-mono text-emerald-300 font-semibold mt-0.5">SecureCare#2026</p>
-      </div>
-    </div>
+  <aside class="lg:col-span-2 bg-slate-900 text-slate-100 rounded-xl p-6 space-y-3">
+    <h2 class="text-lg font-semibold text-white">Signing in</h2>
+    <p class="text-sm text-slate-300">Use your email and password. The six-digit code appears in the server terminal for this classroom prototype.</p>
+    <p class="text-sm text-slate-300">Patients can register here. Clinic staff receive their accounts from an administrator.</p>
   </aside>
   {% endif %}
 </div>

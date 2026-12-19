@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.models import Appointment, AuditLog, MedicalRecord, User
 from app.security.audit import log_security_event
-from app.security.auth import is_account_locked, verify_csrf
+from app.security.auth import is_account_locked, lock_user, revoke_user_access, verify_csrf
 from app.security.passwords import hash_password, validate_password_strength
 from app.security.rbac import require_roles
 from app.security.sanitizer import csv_safe_cell, is_valid_email, sanitize_email, sanitize_phone, sanitize_text
@@ -200,7 +200,7 @@ def admin_unlock_user(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
-    target = db.query(User).filter(User.id == target_user_id).first()
+    target = lock_user(db, target_user_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
@@ -235,12 +235,13 @@ def admin_toggle_user_active(
     if target_user_id == user.id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot deactivate your own Admin account.")
 
-    target = db.query(User).filter(User.id == target_user_id).first()
+    target = lock_user(db, target_user_id)
     if not target:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
 
     target.is_active = not target.is_active
-    db.commit()
+    if not target.is_active:
+        revoke_user_access(db, target)
 
     state = "activated" if target.is_active else "deactivated"
     log_security_event(

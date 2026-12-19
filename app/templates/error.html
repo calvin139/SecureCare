@@ -9,15 +9,15 @@
   <h1 class="mt-4 text-2xl font-bold text-slate-900">{{ error_title }}</h1>
   <p class="mt-2 text-sm text-slate-600">{{ error_detail }}</p>
 
-  {% if status_code == 403 %}
+  {% if status_code == 403 and current_user %}
   <div class="mt-4 rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
-    Security Notice: This unauthorized access attempt has been recorded in the <strong>Security Audit Logs</strong>.
+    Check your account permissions or return to your dashboard and open the form again.
   </div>
   {% endif %}
 
   <div class="mt-6">
     <a href="{{ back_url or '/login' }}" class="inline-flex items-center px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
-      Return to Dashboard
+      {{ "Return to Dashboard" if current_user else "Return to Sign In" }}
     </a>
   </div>
 </div>

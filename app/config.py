@@ -43,6 +43,7 @@ class Settings:
     MAX_LOGIN_ATTEMPTS: int = 5
     LOCKOUT_MINUTES: int = 15
     MAX_OTP_ATTEMPTS: int = 5
+    MAX_OTP_RESENDS: int = 3
 
     # Cookie settings (set SECURE_COOKIES=true in production behind HTTPS)
     SECURE_COOKIES: bool = os.getenv("SECURE_COOKIES", "false").lower() == "true"

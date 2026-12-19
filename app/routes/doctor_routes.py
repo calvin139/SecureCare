@@ -7,12 +7,14 @@ from app.database import get_db
 from app.models import Appointment, MedicalRecord, User
 from app.security.audit import log_security_event
 from app.security.auth import verify_csrf
-from app.security.crypto import decrypt_phi, encrypt_phi
+from app.security.clinical import read_medical_record
+from app.security.crypto import encrypt_phi
 from app.security.rbac import require_roles, verify_appointment_ownership, verify_record_ownership
 from app.security.sanitizer import sanitize_text
 from app.web import render_template
 
 router = APIRouter()
+
 
 @router.get("/doctor/dashboard")
 def doctor_dashboard(
@@ -35,19 +37,6 @@ def doctor_dashboard(
         .all()
     )
 
-    decrypted_records = []
-    for rec in records:
-        decrypted_records.append(
-            {
-                "id": rec.id,
-                "appointment_id": rec.appointment_id,
-                "patient_name": rec.patient.full_name if rec.patient else "Unknown",
-                "diagnosis": decrypt_phi(rec.diagnosis_encrypted, patient_id=rec.patient_id, field_name="diagnosis"),
-                "prescription": decrypt_phi(rec.prescription_encrypted, patient_id=rec.patient_id, field_name="prescription"),
-                "updated_at": rec.updated_at,
-            }
-        )
-
     msg = None
     if request.query_params.get("updated") == "1":
         msg = "Appointment status updated."
@@ -60,7 +49,7 @@ def doctor_dashboard(
         {
             "current_user": user,
             "appointments": appointments,
-            "records": decrypted_records,
+            "records": records,
             "success": msg,
         },
     )
@@ -118,7 +107,9 @@ def new_record_page(
 ):
     appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request)
     if appt.medical_record:
-        return RedirectResponse(url=f"/records/{appt.medical_record.id}/edit", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(url=f"/records/{appt.medical_record.id}/edit", status_code=303)
+    if appt.status not in ("confirmed", "completed"):
+        raise HTTPException(409, "The visit must be confirmed before a medical record can be created.")
 
     return render_template(
         request,
@@ -146,9 +137,12 @@ def create_record_submit(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
+    lock_appointment(db, appointment_id)
     appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request)
     if appt.medical_record:
-        return RedirectResponse(url=f"/records/{appt.medical_record.id}/edit", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(url=f"/records/{appt.medical_record.id}/edit", status_code=303)
+    if appt.status not in ("confirmed", "completed"):
+        raise HTTPException(409, "The visit must be confirmed before a medical record can be created.")
 
     clean_diag, xss_d = sanitize_text(diagnosis, max_length=2000)
     clean_presc, xss_p = sanitize_text(prescription, max_length=2000)
@@ -189,9 +183,9 @@ def create_record_submit(
         else None,
     )
     appt.status = "completed"
+    revoke_nurse_assignment(db, appointment_id)
     db.add(record)
-    db.commit()
-    db.refresh(record)
+    db.flush()
 
     if xss_d or xss_p or xss_n:
         log_security_event(
@@ -212,7 +206,7 @@ def create_record_submit(
         status="SUCCESS",
         actor=user,
         target_resource=f"record:{record.id}",
-        details=f"Created AES-256-GCM encrypted EMR for patient:{appt.patient_id} (appointment:{appt.id}).",
+        details=f"Appointment:{appt.id} completed. EMR created and nursing access closed.",
         request=request,
     )
 
@@ -237,11 +231,7 @@ def edit_record_page(
             "appointment": appt,
             "record": record,
             "mode": "edit",
-            "form_data": {
-                "diagnosis": decrypt_phi(record.diagnosis_encrypted, patient_id=record.patient_id, field_name="diagnosis"),
-                "prescription": decrypt_phi(record.prescription_encrypted, patient_id=record.patient_id, field_name="prescription"),
-                "clinical_notes": decrypt_phi(record.clinical_notes_encrypted, patient_id=record.patient_id, field_name="clinical_notes"),
-            },
+            "form_data": read_medical_record(db, request, user, record),
         },
     )
 
@@ -299,7 +289,6 @@ def edit_record_submit(
         if clean_notes
         else None
     )
-    db.commit()
 
     if xss_d or xss_p or xss_n:
         log_security_event(

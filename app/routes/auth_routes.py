@@ -10,9 +10,10 @@ from app.security.audit import log_security_event
 from app.security.auth import (
     PENDING_2FA_COOKIE,
     SESSION_COOKIE,
-    create_pending_2fa_token,
-    create_session_token,
-    decode_pending_2fa_token,
+    CSRF_COOKIE,
+    create_ticket,
+    get_ticket,
+    lock_user,
     get_optional_user,
     is_account_locked,
     issue_otp,
@@ -54,7 +55,6 @@ def login_page(request: Request, user: User | None = Depends(get_optional_user))
     demo_email = f"{selected}@securecare.local" if selected in accounts else ""
     return render_template(request, "login.html", {
         "success": msg,
-        "demo_accounts": accounts,
         "email_value": demo_email,
         "demo_password": "SecureCare#2026" if demo_email else "",
     })
@@ -92,6 +92,12 @@ def login_submit(
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
+    password_valid = (
+        user.is_active and not is_account_locked(user)[0] and verify_password(user.password_hash, password)
+    )
+    user = lock_user(db, user.id)
+    if user is None:
+        raise HTTPException(401, "Invalid email or password.")
     locked, remaining_seconds = is_account_locked(user)
     if locked:
         mins = max(1, math.ceil(remaining_seconds / 60))
@@ -133,7 +139,7 @@ def login_submit(
             status_code=status.HTTP_403_FORBIDDEN,
         )
 
-    if not verify_password(user.password_hash, password):
+    if not password_valid:
         just_locked, remaining_attempts = record_failed_login(db, user, request)
         if just_locked:
             return render_template(
@@ -157,14 +163,12 @@ def login_submit(
 
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
-        db.commit()
 
     # Password verified -> reset failed attempts and trigger 6-digit 2FA OTP
     user.failed_login_attempts = 0
     user.locked_until = None
-    db.commit()
-
-    issue_otp(db, user)
+    ticket, pending_token = create_ticket(db, user, "pending_2fa")
+    issue_otp(user, ticket)
     log_security_event(
         db,
         event_type="OTP_SENT",
@@ -176,7 +180,6 @@ def login_submit(
         request=request,
     )
 
-    pending_token = create_pending_2fa_token(user)
     response = RedirectResponse(url="/verify-2fa", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(
         key=PENDING_2FA_COOKIE,
@@ -192,14 +195,12 @@ def login_submit(
 
 @router.get("/verify-2fa")
 def verify_2fa_page(request: Request, db: Session = Depends(get_db)):
-    user_id = decode_pending_2fa_token(request.cookies.get(PENDING_2FA_COOKIE))
-    if not user_id:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    pending = get_ticket(request, db, "pending_2fa")
+    if not pending:
+        return RedirectResponse(url="/login", status_code=303)
+    user, ticket = pending
 
-    resent = request.query_params.get("resent") == "1"
+    resent = ticket.resends > 0 and request.query_params.get("resent") == "1"
     return render_template(
         request,
         "verify_2fa.html",
@@ -220,14 +221,12 @@ def verify_2fa_submit(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
-    user_id = decode_pending_2fa_token(request.cookies.get(PENDING_2FA_COOKIE))
-    if not user_id:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user or not user.is_active:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    pending = get_ticket(request, db, "pending_2fa", for_update=True)
+    if not pending:
+        return RedirectResponse(url="/login", status_code=303)
+    user, ticket = pending
 
-    ok, message = verify_otp_code(db, user, otp_code)
+    ok, message = verify_otp_code(user, otp_code)
     if not ok:
         log_security_event(
             db,
@@ -242,10 +241,12 @@ def verify_2fa_submit(
         return render_template(
             request,
             "verify_2fa.html",
-            {"pending_email": user.email, "error": message},
+            {"pending_email": user.email, "error": message, "ended": not user.otp_hash},
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
+    db.delete(ticket)
+    _, session_token = create_ticket(db, user, "session")
     log_security_event(
         db,
         event_type="LOGIN_SUCCESS",
@@ -258,10 +259,11 @@ def verify_2fa_submit(
     )
 
     response = RedirectResponse(url=dashboard_url_for_role(user.role), status_code=status.HTTP_303_SEE_OTHER)
+    response.delete_cookie(CSRF_COOKIE, path="/")
     response.delete_cookie(PENDING_2FA_COOKIE, path="/")
     response.set_cookie(
         key=SESSION_COOKIE,
-        value=create_session_token(user),
+        value=session_token,
         httponly=True,
         samesite="lax",
         secure=settings.SECURE_COOKIES,
@@ -280,14 +282,17 @@ def resend_2fa(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
-    user_id = decode_pending_2fa_token(request.cookies.get(PENDING_2FA_COOKIE))
-    if not user_id:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+    pending = get_ticket(request, db, "pending_2fa", for_update=True)
+    if not pending:
+        return RedirectResponse(url="/login", status_code=303)
+    user, ticket = pending
 
-    issue_otp(db, user)
+    if not user.otp_hash or user.otp_attempts >= settings.MAX_OTP_ATTEMPTS:
+        raise HTTPException(401, "The verification challenge ended. Please sign in again.")
+    if ticket.resends >= settings.MAX_OTP_RESENDS:
+        raise HTTPException(429, "Resend limit reached. Use the latest code or sign in again.")
+    ticket.resends += 1
+    issue_otp(user, ticket)
     log_security_event(
         db,
         event_type="OTP_RESENT",
@@ -393,13 +398,18 @@ def register_submit(
 def logout(
     request: Request,
     csrf_token: str = Form(""),
-    user: User | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
-    if user:
+    active = get_ticket(request, db, "session", for_update=True)
+    pending = get_ticket(request, db, "pending_2fa", for_update=True)
+    if pending:
+        db.delete(pending[1])
+    if active:
+        user, ticket = active
+        db.delete(ticket)
         log_security_event(
             db,
             event_type="LOGOUT",
@@ -410,7 +420,10 @@ def logout(
             details="User signed out.",
             request=request,
         )
+    elif pending:
+        db.commit()
     response = RedirectResponse(url="/login?logged_out=1", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(CSRF_COOKIE, path="/")
     response.delete_cookie(PENDING_2FA_COOKIE, path="/")
     return response
