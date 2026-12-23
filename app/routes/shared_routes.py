@@ -56,7 +56,7 @@ def view_appointment_detail(
 def view_record_detail(
     record_id: int,
     request: Request,
-    user: User = Depends(require_roles("patient", "doctor", "admin")),
+    user: User = Depends(require_roles("patient", "doctor", "nurse", "admin")),
     db: Session = Depends(get_db),
 ):
     record = verify_record_ownership(db, record_id=record_id, user=user, request=request)
@@ -74,7 +74,12 @@ def view_record_detail(
     decrypted = read_medical_record(db, request, user, record)
 
     msg = "Encrypted medical record saved successfully (AES-256-GCM)." if request.query_params.get("saved") == "1" else None
-    template_name = "doctor/record_detail.html" if user.role == "doctor" else "patient/record_detail.html"
+    if user.role == "doctor":
+        template_name = "doctor/record_detail.html"
+    elif user.role == "nurse":
+        template_name = "nurse/record_detail.html"
+    else:
+        template_name = "patient/record_detail.html"
     return render_template(
         request,
         template_name,
@@ -98,6 +103,8 @@ def api_get_appointment(
     return {
         "id": appt.id,
         "patient_id": appt.patient_id,
+        "patient_ic_number": appt.patient.ic_number if appt.patient else None,
+        "patient_phone": appt.patient.phone if appt.patient else None,
         "doctor_id": appt.doctor_id,
         "appointment_time": appt.appointment_time.isoformat(),
         "reason": appt.reason,
@@ -109,7 +116,7 @@ def api_get_appointment(
 def api_get_record(
     record_id: int,
     request: Request,
-    user: User = Depends(require_roles("patient", "doctor", "admin")),
+    user: User = Depends(require_roles("patient", "doctor", "nurse", "admin")),
     db: Session = Depends(get_db),
 ):
     record = verify_record_ownership(db, record_id=record_id, user=user, request=request)
@@ -117,6 +124,7 @@ def api_get_record(
         "id": record.id,
         "appointment_id": record.appointment_id,
         "patient_id": record.patient_id,
+        "patient_ic_number": record.patient.ic_number if record.patient else None,
         "doctor_id": record.doctor_id,
         **read_medical_record(db, request, user, record),
     }

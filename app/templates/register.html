@@ -42,6 +42,19 @@
     </div>
 
     <div>
+      <label for="ic_number" class="block text-sm font-medium text-slate-700 mb-1">IC Number (optional)</label>
+      <input
+        id="ic_number"
+        name="ic_number"
+        type="text"
+        maxlength="30"
+        value="{{ form_data.ic_number if form_data else '' }}"
+        placeholder="990101-14-5678"
+        class="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+      />
+    </div>
+
+    <div>
       <label for="phone" class="block text-sm font-medium text-slate-700 mb-1">Phone Number (optional)</label>
       <input
         id="phone"

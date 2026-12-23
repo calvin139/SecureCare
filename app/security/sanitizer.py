@@ -34,6 +34,22 @@ def is_valid_email(email: str | None) -> bool:
     return bool(EMAIL_REGEX.match(email))
 
 
+IC_REGEX = re.compile(r"^[A-Za-z0-9\-]{6,20}$")
+
+
+def sanitize_ic_number(value: str | None) -> tuple[str, bool]:
+    cleaned, was_stripped = sanitize_text(value, max_length=30)
+    normalized = re.sub(r"[^A-Za-z0-9\-]", "", cleaned).upper()
+    return normalized, was_stripped
+
+
+def is_valid_ic_number(ic: str | None) -> bool:
+    """Return True when empty or matching standard alphanumeric/hyphenated IC formats."""
+    if not ic:
+        return True
+    return bool(IC_REGEX.match(ic))
+
+
 def sanitize_phone(value: str | None) -> str:
     cleaned, _ = sanitize_text(value, max_length=30)
     return re.sub(r"[^0-9+\-\s()]", "", cleaned)

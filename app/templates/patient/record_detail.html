@@ -9,6 +9,10 @@
         <a href="/patient/dashboard" class="text-xs font-medium text-teal-600 hover:text-teal-700">&larr; Back to Patient Portal</a>
         <h1 class="mt-2 text-2xl font-bold text-slate-900">Electronic Medical Record #{{ record.id }}</h1>
         <p class="text-xs text-slate-500 mt-0.5">
+          Patient: <span class="font-semibold text-slate-700">{{ record.patient.full_name }}</span>
+          &middot; IC: <span class="font-mono font-semibold text-slate-700">{{ record.patient.ic_number or 'Not set' }}</span>
+        </p>
+        <p class="text-xs text-slate-500 mt-0.5">
           Attending Physician: Dr. {{ record.doctor.full_name }} &middot; Created {{ record.created_at|format_utc }}
         </p>
       </div>

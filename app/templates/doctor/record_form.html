@@ -14,7 +14,8 @@
       </span>
     </div>
     <p class="mt-1 text-sm text-slate-500">
-      Patient: <span class="font-semibold text-slate-700">{{ appointment.patient.full_name }}</span>.
+      Patient: <span class="font-semibold text-slate-700">{{ appointment.patient.full_name }}</span>
+      (IC: <span class="font-mono font-semibold text-slate-700">{{ appointment.patient.ic_number or 'Not set' }}</span>).
       {% if mode == 'create' and appointment.status == 'confirmed' %}
         Saving this record completes the visit and closes nursing access.
       {% else %}

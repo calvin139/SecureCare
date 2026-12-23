@@ -4,13 +4,14 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import settings
-from app.database import Base, SessionLocal, engine
+from app.database import Base, SessionLocal, engine, ensure_schema_columns
 from app.routes import admin_routes, auth_routes, doctor_routes, nurse_routes, patient_routes, shared_routes
 from app.security.auth import get_optional_user
 from app.security.rbac import AuthRedirectException
 from app.web import dashboard_url_for_role, render_template
 
 Base.metadata.create_all(bind=engine)
+ensure_schema_columns()
 
 app = FastAPI(
     title=settings.APP_NAME,

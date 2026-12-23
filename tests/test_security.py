@@ -291,9 +291,11 @@ def test_nursing_handoff_permissions_and_encrypted_storage(client, capsys):
     assert "Bob Lim" not in dashboard.text
     case = client.get("/nurse/appointments/3")
     assert case.status_code == 200
-    for private_value in ("cardiovascular wellness", "patient1@securecare.local", "+60 12-301"):
+    assert "980512-14-5678" in case.text
+    assert "+60 12-301 1001" in case.text
+    for private_value in ("cardiovascular wellness", "patient1@securecare.local"):
         assert private_value not in case.text
-    for path in ("/records/1", "/api/records/1", "/appointments/3", "/api/appointments/3", "/admin/audit-logs"):
+    for path in ("/appointments/3", "/api/appointments/3", "/admin/audit-logs"):
         assert client.get(path).status_code == 403
 
     note = "Patient checked in and is ready for consultation."
@@ -674,3 +676,104 @@ def test_audit_export_is_admin_only_filtered_and_logged(client, capsys):
     assert rows[0]["Event Type"] == "NURSING_ACCESS_BLOCKED"
     with SessionLocal() as db:
         assert db.query(AuditLog).filter_by(event_type="AUDIT_LOGS_EXPORTED").count() == 1
+
+
+def test_nurse_emr_view_only_cannot_modify(client, capsys):
+    _sign_in_as(client, "nurse1", capsys)
+
+    dash = client.get("/nurse/dashboard")
+    assert dash.status_code == 200
+    assert "Record #1" in dash.text
+    assert "980512-14-5678" in dash.text
+
+    # Nurse can view EMR (HTML and API), seeing patient IC only (no phone number, no Edit link)
+    rec_page = client.get("/records/1")
+    assert rec_page.status_code == 200
+    assert "Acute viral upper respiratory tract infection" in rec_page.text
+    assert "980512-14-5678" in rec_page.text
+    assert "+60 12-301 1001" not in rec_page.text
+    assert "/records/1/edit" not in rec_page.text
+
+    rec_api = client.get("/api/records/1")
+    assert rec_api.status_code == 200
+    assert rec_api.json()["patient_ic_number"] == "980512-14-5678"
+    assert "patient_phone" not in rec_api.json()
+
+    # Nurse cannot view unassigned patient's EMR (Anti-IDOR -> 403 Forbidden)
+    assert client.get("/records/2").status_code == 403
+    assert client.get("/api/records/2").status_code == 403
+
+    # Nurse cannot create or edit any EMR (403 Forbidden)
+    csrf = _extract_csrf(dash.text)
+    assert client.get("/records/1/edit").status_code == 403
+    assert client.post(
+        "/records/1/edit",
+        data={"diagnosis": "Tampered", "prescription": "Tampered", "csrf_token": csrf},
+    ).status_code == 403
+    assert client.get("/doctor/appointments/3/record/new").status_code == 403
+    assert client.post(
+        "/doctor/appointments/3/record/new",
+        data={"diagnosis": "Tampered", "prescription": "Tampered", "csrf_token": csrf},
+    ).status_code == 403
+
+
+def test_patient_profile_ic_phone_and_display_rules(client, capsys):
+    # Non-patients cannot access /patient/profile
+    _sign_in_as(client, "nurse1", capsys)
+    assert client.get("/patient/profile").status_code == 403
+
+    _sign_in_as(client, "patient1", capsys)
+    profile = client.get("/patient/profile")
+    assert profile.status_code == 200
+    assert "980512-14-5678" in profile.text
+    assert "+60 12-301 1001" in profile.text
+
+    csrf = _extract_csrf(profile.text)
+    bad = client.post(
+        "/patient/profile",
+        data={"ic_number": "12", "phone": "123", "csrf_token": csrf},
+    )
+    assert bad.status_code == 400
+
+    updated = client.post(
+        "/patient/profile",
+        data={"ic_number": "<b>990808-14-9999</b>", "phone": "+60 19-888 7777", "csrf_token": csrf},
+        follow_redirects=True,
+    )
+    assert updated.status_code == 200
+    assert "Profile updated successfully" in updated.text
+    assert "990808-14-9999" in updated.text
+    assert "+60 19-888 7777" in updated.text
+
+    # Patient appointment views show BOTH IC and Phone
+    appt_page = client.get("/appointments/1")
+    assert appt_page.status_code == 200
+    assert "990808-14-9999" in appt_page.text
+    assert "+60 19-888 7777" in appt_page.text
+
+    appt_api = client.get("/api/appointments/1")
+    assert appt_api.status_code == 200
+    assert appt_api.json()["patient_ic_number"] == "990808-14-9999"
+    assert appt_api.json()["patient_phone"] == "+60 19-888 7777"
+
+    # EMR view shows IC ONLY (not phone)
+    emr_page = client.get("/records/1")
+    assert emr_page.status_code == 200
+    assert "990808-14-9999" in emr_page.text
+    assert "+60 19-888 7777" not in emr_page.text
+
+    # Doctor appointment & EMR views follow the same rules
+    _sign_in_as(client, "doctor1", capsys)
+    doc_appt = client.get("/appointments/1")
+    assert "990808-14-9999" in doc_appt.text
+    assert "+60 19-888 7777" in doc_appt.text
+
+    doc_emr = client.get("/records/1")
+    assert "990808-14-9999" in doc_emr.text
+    assert "+60 19-888 7777" not in doc_emr.text
+
+    # Admin appointment overview also shows IC and Phone
+    _sign_in_as(client, "admin", capsys)
+    admin_dash = client.get("/admin/dashboard")
+    assert "990808-14-9999" in admin_dash.text
+    assert "+60 19-888 7777" in admin_dash.text
