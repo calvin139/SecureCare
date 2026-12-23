@@ -101,11 +101,12 @@ def api_get_appointment(
     db: Session = Depends(get_db),
 ):
     appt = verify_appointment_ownership(db, appointment_id=appointment_id, user=user, request=request, allow_admin=False)
+    show_full_contact = user.role == "doctor"
     return {
         "id": appt.id,
         "patient_id": appt.patient_id,
-        "patient_ic_number": mask_last4(appt.patient.ic_number) if appt.patient else None,
-        "patient_phone": mask_last4(appt.patient.phone) if appt.patient else None,
+        "patient_ic_number": (appt.patient.ic_number if show_full_contact else mask_last4(appt.patient.ic_number)) if appt.patient else None,
+        "patient_phone": (appt.patient.phone if show_full_contact else mask_last4(appt.patient.phone)) if appt.patient else None,
         "doctor_id": appt.doctor_id,
         "appointment_time": appt.appointment_time.isoformat(),
         "reason": appt.reason,

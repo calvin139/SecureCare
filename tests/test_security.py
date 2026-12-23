@@ -288,13 +288,15 @@ def test_nursing_handoff_permissions_and_encrypted_storage(client, capsys):
     dashboard = client.get("/")
     assert dashboard.url.path == "/nurse/dashboard"
     assert "Alice Tan" in dashboard.text
+    assert "**********5678" in dashboard.text
+    assert "***********1001" in dashboard.text
+    assert "980512-14-5678" not in dashboard.text
+    assert "+60 12-301 1001" not in dashboard.text
     assert "Bob Lim" not in dashboard.text
     case = client.get("/nurse/appointments/3")
     assert case.status_code == 200
-    assert "**********5678" in case.text
-    assert "***********1001" in case.text
-    assert "980512-14-5678" not in case.text
-    assert "+60 12-301 1001" not in case.text
+    assert "980512-14-5678" in case.text
+    assert "+60 12-301 1001" in case.text
     for private_value in ("cardiovascular wellness", "patient1@securecare.local"):
         assert private_value not in case.text
     for path in ("/appointments/3", "/api/appointments/3", "/admin/audit-logs"):
@@ -777,7 +779,7 @@ def test_patient_profile_ic_phone_and_display_rules(client, capsys):
     assert "+60 19-888 7777" not in emr_page.text
     assert "***********7777" not in emr_page.text
 
-    # Doctor dashboard & appointment views mask IC/Phone; opened EMR shows full IC
+    # Doctor dashboard masks IC/Phone; doctor appointment detail & EMR show full details
     _sign_in_as(client, "doctor1", capsys)
     doc_dash = client.get("/doctor/dashboard")
     assert "**********9999" in doc_dash.text
@@ -786,10 +788,11 @@ def test_patient_profile_ic_phone_and_display_rules(client, capsys):
     assert "+60 19-888 7777" not in doc_dash.text
 
     doc_appt = client.get("/appointments/1")
-    assert "**********9999" in doc_appt.text
-    assert "***********7777" in doc_appt.text
-    assert "990808-14-9999" not in doc_appt.text
-    assert "+60 19-888 7777" not in doc_appt.text
+    assert "990808-14-9999" in doc_appt.text
+    assert "+60 19-888 7777" in doc_appt.text
+    doc_appt_api = client.get("/api/appointments/1")
+    assert doc_appt_api.json()["patient_ic_number"] == "990808-14-9999"
+    assert doc_appt_api.json()["patient_phone"] == "+60 19-888 7777"
 
     doc_emr = client.get("/records/1")
     assert "990808-14-9999" in doc_emr.text
