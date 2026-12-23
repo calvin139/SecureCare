@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from app.database import Base, SessionLocal, engine
+from app.database import Base, SessionLocal, engine, ensure_schema_columns
 from app.models import Appointment, AuditLog, MedicalRecord, NurseAssignment, User, utcnow
 from app.security.crypto import encrypt_phi
 from app.security.passwords import hash_password
@@ -8,6 +8,7 @@ from app.security.passwords import hash_password
 
 def seed_database() -> None:
     Base.metadata.create_all(bind=engine)
+    ensure_schema_columns()
     db = SessionLocal()
     try:
         if db.query(User).count() > 0:
@@ -19,6 +20,7 @@ def seed_database() -> None:
         patient1 = User(
             full_name="Alice Tan",
             email="patient1@securecare.local",
+            ic_number="980512-14-5678",
             phone="+60 12-301 1001",
             password_hash=demo_password_hash,
             role="patient",
@@ -27,6 +29,7 @@ def seed_database() -> None:
         patient2 = User(
             full_name="Bob Lim",
             email="patient2@securecare.local",
+            ic_number="951120-10-4321",
             phone="+60 12-302 2002",
             password_hash=demo_password_hash,
             role="patient",

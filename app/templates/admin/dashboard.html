@@ -88,6 +88,10 @@
         <div class="p-4 text-xs flex items-center justify-between gap-3">
           <div>
             <p class="font-semibold text-slate-900">Appt #{{ appt.id }} &middot; {{ appt.patient.full_name }} &rarr; Dr. {{ appt.doctor.full_name }}</p>
+            <p class="text-slate-500 mt-0.5">
+              IC: <span class="font-mono text-slate-700">{{ appt.patient.ic_number|mask_last4 }}</span>
+              &middot; Phone: {{ appt.patient.phone|mask_last4 }}
+            </p>
             <p class="text-slate-500 mt-0.5">{{ appt.appointment_time|format_utc }}</p>
           </div>
           <span class="uppercase font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">{{ appt.status }}</span>

@@ -28,7 +28,14 @@ from app.security.passwords import (
     validate_password_strength,
     verify_password,
 )
-from app.security.sanitizer import is_valid_email, sanitize_email, sanitize_phone, sanitize_text
+from app.security.sanitizer import (
+    is_valid_email,
+    is_valid_ic_number,
+    sanitize_email,
+    sanitize_ic_number,
+    sanitize_phone,
+    sanitize_text,
+)
 from app.web import dashboard_url_for_role, render_template
 
 router = APIRouter()
@@ -318,6 +325,7 @@ def register_submit(
     request: Request,
     full_name: str = Form(...),
     email: str = Form(...),
+    ic_number: str = Form(""),
     phone: str = Form(""),
     password: str = Form(...),
     confirm_password: str = Form(...),
@@ -329,6 +337,7 @@ def register_submit(
 
     clean_name, name_xss = sanitize_text(full_name, max_length=120)
     clean_email = sanitize_email(email)
+    clean_ic, ic_xss = sanitize_ic_number(ic_number)
     clean_phone = sanitize_phone(phone)
 
     errors: list[str] = []
@@ -336,6 +345,8 @@ def register_submit(
         errors.append("Full name must be at least 2 characters.")
     if not is_valid_email(clean_email):
         errors.append("Please enter a valid email address.")
+    if not is_valid_ic_number(clean_ic):
+        errors.append("IC number must be 6 to 20 letters, digits, or hyphens (e.g. 990101-14-5678).")
     if password != confirm_password:
         errors.append("Passwords do not match.")
     errors.extend(validate_password_strength(password, clean_email))
@@ -350,7 +361,12 @@ def register_submit(
             "register.html",
             {
                 "errors": errors,
-                "form_data": {"full_name": clean_name, "email": clean_email, "phone": clean_phone},
+                "form_data": {
+                    "full_name": clean_name,
+                    "email": clean_email,
+                    "ic_number": clean_ic,
+                    "phone": clean_phone,
+                },
             },
             status_code=status.HTTP_400_BAD_REQUEST,
         )
@@ -359,6 +375,7 @@ def register_submit(
     new_user = User(
         full_name=clean_name,
         email=clean_email,
+        ic_number=clean_ic or None,
         phone=clean_phone or None,
         password_hash=hash_password(password),
         role="patient",
@@ -368,7 +385,7 @@ def register_submit(
     db.commit()
     db.refresh(new_user)
 
-    if name_xss:
+    if name_xss or ic_xss:
         log_security_event(
             db,
             event_type="XSS_SANITIZED",
@@ -376,7 +393,7 @@ def register_submit(
             status="BLOCKED",
             actor=new_user,
             target_resource=f"user:{new_user.id}",
-            details="HTML/script markup stripped from registration full_name input.",
+            details="HTML/script markup stripped from registration profile fields.",
             request=request,
         )
 

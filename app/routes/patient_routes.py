@@ -11,7 +11,12 @@ from app.models import Appointment, MedicalRecord, NursingIntake, User
 from app.security.audit import log_security_event
 from app.security.auth import ensure_utc, verify_csrf
 from app.security.rbac import require_roles, verify_appointment_ownership
-from app.security.sanitizer import sanitize_text
+from app.security.sanitizer import (
+    is_valid_ic_number,
+    sanitize_ic_number,
+    sanitize_phone,
+    sanitize_text,
+)
 from app.web import render_template
 
 router = APIRouter()
@@ -56,6 +61,97 @@ def patient_dashboard(
             "success": msg,
         },
     )
+
+
+@router.get("/patient/profile")
+def patient_profile_page(
+    request: Request,
+    user: User = Depends(require_roles("patient")),
+):
+    msg = "Profile updated successfully." if request.query_params.get("saved") == "1" else None
+    return render_template(
+        request,
+        "patient/profile.html",
+        {
+            "current_user": user,
+            "form_data": {
+                "ic_number": user.ic_number or "",
+                "phone": user.phone or "",
+            },
+            "success": msg,
+        },
+    )
+
+
+@router.post("/patient/profile")
+def patient_profile_submit(
+    request: Request,
+    ic_number: str = Form(""),
+    phone: str = Form(""),
+    csrf_token: str = Form(""),
+    user: User = Depends(require_roles("patient")),
+    db: Session = Depends(get_db),
+):
+    if not verify_csrf(request, csrf_token):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
+
+    clean_ic, ic_xss = sanitize_ic_number(ic_number)
+    _, phone_xss = sanitize_text(phone, max_length=30)
+    clean_phone = sanitize_phone(phone)
+
+    errors: list[str] = []
+    if not clean_ic:
+        errors.append("IC number is required.")
+    elif not is_valid_ic_number(clean_ic):
+        errors.append("IC number must be 6 to 20 letters, digits, or hyphens (e.g. 990101-14-5678).")
+
+    digits_count = sum(ch.isdigit() for ch in clean_phone)
+    if not clean_phone or digits_count < 7:
+        errors.append("Please enter a valid phone number (at least 7 digits).")
+
+    if errors:
+        return render_template(
+            request,
+            "patient/profile.html",
+            {
+                "current_user": user,
+                "errors": errors,
+                "form_data": {
+                    "ic_number": clean_ic,
+                    "phone": clean_phone,
+                },
+            },
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+    user.ic_number = clean_ic
+    user.phone = clean_phone
+    db.commit()
+
+    if ic_xss or phone_xss:
+        log_security_event(
+            db,
+            event_type="XSS_SANITIZED",
+            severity="WARNING",
+            status="BLOCKED",
+            actor=user,
+            target_resource=f"user:{user.id}",
+            details="HTML/script markup stripped from patient profile update.",
+            request=request,
+        )
+
+    log_security_event(
+        db,
+        event_type="PROFILE_UPDATED",
+        severity="INFO",
+        status="SUCCESS",
+        actor=user,
+        target_resource=f"user:{user.id}",
+        details="Patient updated IC number and phone number in profile.",
+        request=request,
+    )
+
+    return RedirectResponse(url="/patient/profile?saved=1", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/patient/book")

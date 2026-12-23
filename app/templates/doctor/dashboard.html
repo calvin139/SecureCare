@@ -33,6 +33,10 @@
                 <span class="text-xs font-normal text-slate-500">(#{{ appt.patient_id }})</span>
               </p>
               <p class="text-xs text-slate-500 mt-0.5">{{ appt.appointment_time|format_utc }}</p>
+              <p class="text-xs text-slate-500 mt-0.5">
+                IC: <span class="font-mono text-slate-700">{{ appt.patient.ic_number|mask_last4 }}</span>
+                &middot; Phone: <span class="text-slate-700">{{ appt.patient.phone|mask_last4 }}</span>
+              </p>
               <p class="text-sm text-slate-700 mt-2">{{ appt.reason }}</p>
             </div>
             <span class="shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full uppercase
@@ -85,6 +89,7 @@
           <div class="flex items-start justify-between gap-3">
             <div>
               <p class="text-xs text-slate-500">Record #{{ rec.id }} &middot; Patient: <span class="font-medium text-slate-700">{{ rec.patient.full_name }}</span></p>
+              <p class="text-xs text-slate-500 mt-0.5">Patient IC: <span class="font-mono text-slate-700">{{ rec.patient.ic_number|mask_last4 }}</span></p>
               <p class="mt-1 text-sm text-slate-600">Appointment #{{ rec.appointment_id }}</p>
               <p class="mt-1 text-xs text-slate-500">Updated {{ rec.updated_at|format_utc }}</p>
             </div>

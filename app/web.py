@@ -5,8 +5,8 @@ from fastapi.templating import Jinja2Templates
 
 from app.config import settings
 from app.security.auth import CSRF_COOKIE, ensure_utc, get_or_create_csrf
-
 from app.security.demo import DEMO_ACCOUNTS, local_demo_enabled
+from app.security.sanitizer import mask_last4
 
 templates = Jinja2Templates(
     directory=str(settings.BASE_DIR / "app" / "templates"),
@@ -30,6 +30,7 @@ def format_local_input(dt) -> str:
 
 templates.env.filters["format_utc"] = format_utc
 templates.env.filters["format_local_input"] = format_local_input
+templates.env.filters["mask_last4"] = mask_last4
 
 
 def render_template(

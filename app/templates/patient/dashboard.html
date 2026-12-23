@@ -6,10 +6,19 @@
   <div>
     <h1 class="text-2xl font-bold text-slate-900">Patient Portal</h1>
     <p class="text-sm text-slate-500">Welcome back, {{ current_user.full_name }}. Only your own appointments and decrypted EMRs are accessible.</p>
+    <p class="text-xs text-slate-500 mt-1">
+      IC: <span class="font-mono font-medium text-slate-700">{{ current_user.ic_number|mask_last4 }}</span>
+      &middot; Phone: <span class="font-medium text-slate-700">{{ current_user.phone|mask_last4 }}</span>
+    </p>
   </div>
-  <a href="/patient/book" class="inline-flex items-center justify-center px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium transition shadow-xs">
-    + Book New Appointment
-  </a>
+  <div class="flex flex-wrap items-center gap-2">
+    <a href="/patient/profile" class="inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-medium transition">
+      My Profile
+    </a>
+    <a href="/patient/book" class="inline-flex items-center justify-center px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium transition shadow-xs">
+      + Book New Appointment
+    </a>
+  </div>
 </div>
 
 <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -32,6 +41,10 @@
                 {% endif %}
               </p>
               <p class="text-xs text-slate-500 mt-0.5">{{ appt.appointment_time|format_utc }}</p>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Patient IC: <span class="font-mono text-slate-700">{{ current_user.ic_number|mask_last4 }}</span>
+                &middot; Phone: <span class="text-slate-700">{{ current_user.phone|mask_last4 }}</span>
+              </p>
               <p class="text-sm text-slate-700 mt-2">{{ appt.reason }}</p>
             </div>
             <span class="shrink-0 text-xs font-semibold px-2.5 py-0.5 rounded-full uppercase
@@ -87,6 +100,7 @@
           <div class="flex items-start justify-between gap-3">
             <div>
               <p class="text-xs text-slate-500">Record #{{ rec.id }} &middot; Dr. {{ rec.doctor.full_name }}</p>
+              <p class="text-xs text-slate-500 mt-0.5">Patient IC: <span class="font-mono text-slate-700">{{ current_user.ic_number|mask_last4 }}</span></p>
               <p class="mt-1 text-sm text-slate-600">Appointment #{{ rec.appointment_id }}</p>
               <p class="mt-1 text-xs text-slate-500">Updated {{ rec.updated_at|format_utc }}</p>
             </div>

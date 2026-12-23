@@ -1,27 +1,71 @@
 {% extends "base.html" %}
-{% block title %}Nursing Queue{% endblock %}
+{% block title %}Nursing Portal{% endblock %}
 {% block content %}
-<div class="max-w-4xl mx-auto">
-  <h1 class="text-2xl font-bold text-slate-900">Nursing Queue</h1>
-  <p class="mt-1 mb-6 text-sm text-slate-600">Confirmed appointments assigned to you.</p>
-  <div class="bg-white rounded-xl border border-slate-200 shadow-xs divide-y divide-slate-100">
-    {% for case in cases %}
-      <div class="p-5 flex flex-wrap items-center justify-between gap-3">
+<div class="max-w-5xl mx-auto space-y-8">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Nursing Portal</h1>
+    <p class="mt-1 text-sm text-slate-600">Manage assigned intake cases and view patient EMRs (read-only access).</p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+    <section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
         <div>
-          <p class="font-semibold text-slate-900">{{ case.patient_name }}</p>
-          <p class="text-sm text-slate-600">Appointment #{{ case.id }} &middot; Dr. {{ case.doctor_name }}</p>
-          <p class="text-xs text-slate-500">{{ case.appointment_time|format_utc }}</p>
+          <h2 class="font-semibold text-slate-900">Nursing Queue</h2>
+          <p class="text-xs text-slate-500">Confirmed appointments assigned to you.</p>
         </div>
-        <div class="flex items-center gap-3">
-          {% if case.submitted %}
-            <span class="text-xs font-semibold px-2 py-1 rounded bg-emerald-50 text-emerald-800">Intake submitted</span>
-          {% endif %}
-          <a href="/nurse/appointments/{{ case.id }}" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium">Open intake</a>
-        </div>
+        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{{ cases|length }} total</span>
       </div>
-    {% else %}
-      <p class="p-8 text-center text-sm text-slate-600">No confirmed appointments are assigned to you.</p>
-    {% endfor %}
+      <div class="divide-y divide-slate-100">
+        {% for case in cases %}
+          <div class="p-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p class="font-semibold text-slate-900">{{ case.patient_name }}</p>
+              <p class="text-xs text-slate-600 mt-0.5">
+                IC: <span class="font-mono">{{ case.patient_ic_number|mask_last4 }}</span>
+                &middot; Phone: {{ case.patient_phone|mask_last4 }}
+              </p>
+              <p class="text-sm text-slate-600 mt-1">Appointment #{{ case.id }} &middot; Dr. {{ case.doctor_name }}</p>
+              <p class="text-xs text-slate-500">{{ case.appointment_time|format_utc }}</p>
+            </div>
+            <div class="flex items-center gap-3">
+              {% if case.submitted %}
+                <span class="text-xs font-semibold px-2 py-1 rounded bg-emerald-50 text-emerald-800">Intake submitted</span>
+              {% endif %}
+              <a href="/nurse/appointments/{{ case.id }}" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium">Open intake</a>
+            </div>
+          </div>
+        {% else %}
+          <p class="p-8 text-center text-sm text-slate-600">No confirmed appointments are assigned to you.</p>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h2 class="font-semibold text-slate-900">Patient Medical Records (EMR)</h2>
+          <p class="text-xs text-slate-500">Read-only clinical reference for nursing care.</p>
+        </div>
+        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">View Only</span>
+      </div>
+      <div class="divide-y divide-slate-100">
+        {% for rec in records %}
+          <div class="p-5 flex items-start justify-between gap-3 hover:bg-slate-50/70 transition">
+            <div>
+              <p class="text-xs text-slate-500">Record #{{ rec.id }} &middot; Patient: <span class="font-semibold text-slate-700">{{ rec.patient.full_name }}</span></p>
+              <p class="text-xs text-slate-500 mt-0.5">Patient IC: <span class="font-mono text-slate-700">{{ rec.patient.ic_number|mask_last4 }}</span></p>
+              <p class="text-xs text-slate-500 mt-0.5">Dr. {{ rec.doctor.full_name }} &middot; Updated {{ rec.updated_at|format_utc }}</p>
+            </div>
+            <a href="/records/{{ rec.id }}" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium">
+              View EMR
+            </a>
+          </div>
+        {% else %}
+          <p class="p-8 text-center text-sm text-slate-600">No medical records available yet.</p>
+        {% endfor %}
+      </div>
+    </section>
   </div>
 </div>
 {% endblock %}

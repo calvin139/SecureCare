@@ -2,7 +2,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Appointment, MedicalRecord, User
+from app.models import Appointment, MedicalRecord, NurseAssignment, User
 from app.security.audit import log_security_event
 from app.security.auth import get_optional_user
 
@@ -101,8 +101,8 @@ def verify_record_ownership(
     request: Request,
 ) -> MedicalRecord:
     """
-    Fetch medical record and enforce strict Anti-IDOR ownership checks.
-    Only the owning patient or assigned doctor may access the encrypted EMR.
+    Fetch medical record and enforce strict RBAC & Anti-IDOR ownership checks.
+    Owning patient, assigned doctor, or read-only nurse may view the EMR.
     Admins are intentionally denied plaintext clinical access (least privilege).
     """
     record = db.query(MedicalRecord).filter(MedicalRecord.id == record_id).first()
@@ -125,9 +125,24 @@ def verify_record_ownership(
             detail="403 Forbidden: Administrators do not have clinical access to encrypted patient medical records.",
         )
 
+    nurse_assigned = False
+    if user.role == "nurse":
+        nurse_assigned = (
+            db.query(NurseAssignment.appointment_id)
+            .join(Appointment, Appointment.id == NurseAssignment.appointment_id)
+            .filter(
+                NurseAssignment.nurse_id == user.id,
+                Appointment.patient_id == record.patient_id,
+                Appointment.status == "confirmed",
+            )
+            .first()
+            is not None
+        )
+
     authorized = (
         (user.role == "patient" and record.patient_id == user.id)
         or (user.role == "doctor" and record.doctor_id == user.id)
+        or nurse_assigned
     )
     if not authorized:
         log_security_event(

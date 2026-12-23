@@ -13,13 +13,19 @@
 
   <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm border-y border-slate-100 py-5">
     <div>
+      <dt class="text-xs font-medium text-slate-500 uppercase">Patient</dt>
+      <dd class="mt-1 font-semibold text-slate-900">{{ appointment.patient.full_name }}</dd>
+      <dd class="text-xs text-slate-600 mt-0.5">IC: <span class="font-mono">{{ appointment.patient.ic_number|mask_last4 }}</span></dd>
+      <dd class="text-xs text-slate-600">Phone: {{ appointment.patient.phone|mask_last4 }}</dd>
+    </div>
+    <div>
       <dt class="text-xs font-medium text-slate-500 uppercase">Doctor</dt>
       <dd class="mt-1 font-semibold text-slate-900">Dr. {{ appointment.doctor.full_name }}</dd>
       {% if appointment.doctor.specialty %}
         <dd class="text-xs text-slate-500">{{ appointment.doctor.specialty }}</dd>
       {% endif %}
     </div>
-    <div>
+    <div class="sm:col-span-2">
       <dt class="text-xs font-medium text-slate-500 uppercase">Scheduled Time</dt>
       <dd class="mt-1 font-medium text-slate-900">{{ appointment.appointment_time|format_utc }}</dd>
     </div>

@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.appointments import lock_appointment
 from app.database import get_db
-from app.models import Appointment, NurseAssignment, NursingIntake, User
+from app.models import Appointment, MedicalRecord, NurseAssignment, NursingIntake, User
 from app.security.audit import log_security_event
 from app.security.auth import verify_csrf
 from app.security.clinical import read_fields
@@ -37,7 +37,10 @@ def _nurse_queue(db: Session, nurse_id: int):
     return (
         db.query(
             Appointment.id, Appointment.patient_id, Appointment.appointment_time,
-            patient.full_name.label("patient_name"), doctor.full_name.label("doctor_name"),
+            patient.full_name.label("patient_name"),
+            patient.ic_number.label("patient_ic_number"),
+            patient.phone.label("patient_phone"),
+            doctor.full_name.label("doctor_name"),
             NursingIntake.appointment_id.is_not(None).label("submitted"),
         )
         .join(NurseAssignment, NurseAssignment.appointment_id == Appointment.id)
@@ -131,7 +134,21 @@ def nurse_dashboard(
     request: Request, user: User = Depends(require_roles("nurse")), db: Session = Depends(get_db),
 ):
     cases = _nurse_queue(db, user.id).order_by(Appointment.appointment_time, Appointment.id).all()
-    return render_template(request, "nurse/dashboard.html", {"current_user": user, "cases": cases})
+    assigned_patient_ids = {case.patient_id for case in cases}
+    records = []
+    if assigned_patient_ids:
+        records = (
+            db.query(MedicalRecord)
+            .options(joinedload(MedicalRecord.patient), joinedload(MedicalRecord.doctor))
+            .filter(MedicalRecord.patient_id.in_(assigned_patient_ids))
+            .order_by(MedicalRecord.updated_at.desc(), MedicalRecord.id.desc())
+            .all()
+        )
+    return render_template(
+        request,
+        "nurse/dashboard.html",
+        {"current_user": user, "cases": cases, "records": records},
+    )
 
 
 @router.get("/nurse/appointments/{appointment_id}")
