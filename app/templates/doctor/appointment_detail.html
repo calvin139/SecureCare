@@ -16,8 +16,8 @@
       <dt class="text-xs font-medium text-slate-500 uppercase">Patient</dt>
       <dd class="mt-1 font-semibold text-slate-900">{{ appointment.patient.full_name }}</dd>
       <dd class="text-xs text-slate-500">{{ appointment.patient.email }}</dd>
-      <dd class="text-xs text-slate-600 mt-0.5">IC: <span class="font-mono">{{ appointment.patient.ic_number or 'Not set' }}</span></dd>
-      <dd class="text-xs text-slate-600">Phone: {{ appointment.patient.phone or 'Not set' }}</dd>
+      <dd class="text-xs text-slate-600 mt-0.5">IC: <span class="font-mono">{{ appointment.patient.ic_number|mask_last4 }}</span></dd>
+      <dd class="text-xs text-slate-600">Phone: {{ appointment.patient.phone|mask_last4 }}</dd>
     </div>
     <div>
       <dt class="text-xs font-medium text-slate-500 uppercase">Scheduled Time</dt>

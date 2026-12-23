@@ -7,8 +7,8 @@
     <h1 class="text-2xl font-bold text-slate-900">Patient Portal</h1>
     <p class="text-sm text-slate-500">Welcome back, {{ current_user.full_name }}. Only your own appointments and decrypted EMRs are accessible.</p>
     <p class="text-xs text-slate-500 mt-1">
-      IC: <span class="font-mono font-medium text-slate-700">{{ current_user.ic_number or 'Not set' }}</span>
-      &middot; Phone: <span class="font-medium text-slate-700">{{ current_user.phone or 'Not set' }}</span>
+      IC: <span class="font-mono font-medium text-slate-700">{{ current_user.ic_number|mask_last4 }}</span>
+      &middot; Phone: <span class="font-medium text-slate-700">{{ current_user.phone|mask_last4 }}</span>
     </p>
   </div>
   <div class="flex flex-wrap items-center gap-2">
@@ -42,8 +42,8 @@
               </p>
               <p class="text-xs text-slate-500 mt-0.5">{{ appt.appointment_time|format_utc }}</p>
               <p class="text-xs text-slate-500 mt-0.5">
-                Patient IC: <span class="font-mono text-slate-700">{{ current_user.ic_number or 'Not set' }}</span>
-                &middot; Phone: <span class="text-slate-700">{{ current_user.phone or 'Not set' }}</span>
+                Patient IC: <span class="font-mono text-slate-700">{{ current_user.ic_number|mask_last4 }}</span>
+                &middot; Phone: <span class="text-slate-700">{{ current_user.phone|mask_last4 }}</span>
               </p>
               <p class="text-sm text-slate-700 mt-2">{{ appt.reason }}</p>
             </div>
@@ -100,7 +100,7 @@
           <div class="flex items-start justify-between gap-3">
             <div>
               <p class="text-xs text-slate-500">Record #{{ rec.id }} &middot; Dr. {{ rec.doctor.full_name }}</p>
-              <p class="text-xs text-slate-500 mt-0.5">Patient IC: <span class="font-mono text-slate-700">{{ current_user.ic_number or 'Not set' }}</span></p>
+              <p class="text-xs text-slate-500 mt-0.5">Patient IC: <span class="font-mono text-slate-700">{{ current_user.ic_number|mask_last4 }}</span></p>
               <p class="mt-1 text-sm text-slate-600">Appointment #{{ rec.appointment_id }}</p>
               <p class="mt-1 text-xs text-slate-500">Updated {{ rec.updated_at|format_utc }}</p>
             </div>

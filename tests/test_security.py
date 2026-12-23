@@ -291,8 +291,10 @@ def test_nursing_handoff_permissions_and_encrypted_storage(client, capsys):
     assert "Bob Lim" not in dashboard.text
     case = client.get("/nurse/appointments/3")
     assert case.status_code == 200
-    assert "980512-14-5678" in case.text
-    assert "+60 12-301 1001" in case.text
+    assert "**********5678" in case.text
+    assert "***********1001" in case.text
+    assert "980512-14-5678" not in case.text
+    assert "+60 12-301 1001" not in case.text
     for private_value in ("cardiovascular wellness", "patient1@securecare.local"):
         assert private_value not in case.text
     for path in ("/appointments/3", "/api/appointments/3", "/admin/audit-logs"):
@@ -684,7 +686,10 @@ def test_nurse_emr_view_only_cannot_modify(client, capsys):
     dash = client.get("/nurse/dashboard")
     assert dash.status_code == 200
     assert "Record #1" in dash.text
-    assert "980512-14-5678" in dash.text
+    assert "**********5678" in dash.text
+    assert "***********1001" in dash.text
+    assert "980512-14-5678" not in dash.text
+    assert "+60 12-301 1001" not in dash.text
 
     # Nurse can view EMR (HTML and API), seeing patient IC only (no phone number, no Edit link)
     rec_page = client.get("/records/1")
@@ -745,35 +750,56 @@ def test_patient_profile_ic_phone_and_display_rules(client, capsys):
     assert "990808-14-9999" in updated.text
     assert "+60 19-888 7777" in updated.text
 
-    # Patient appointment views show BOTH IC and Phone
+    # Patient dashboard and appointment views show MASKED IC and Phone (last 4 only)
+    pt_dash = client.get("/patient/dashboard")
+    assert pt_dash.status_code == 200
+    assert "**********9999" in pt_dash.text
+    assert "***********7777" in pt_dash.text
+    assert "990808-14-9999" not in pt_dash.text
+    assert "+60 19-888 7777" not in pt_dash.text
+
     appt_page = client.get("/appointments/1")
     assert appt_page.status_code == 200
-    assert "990808-14-9999" in appt_page.text
-    assert "+60 19-888 7777" in appt_page.text
+    assert "**********9999" in appt_page.text
+    assert "***********7777" in appt_page.text
+    assert "990808-14-9999" not in appt_page.text
+    assert "+60 19-888 7777" not in appt_page.text
 
     appt_api = client.get("/api/appointments/1")
     assert appt_api.status_code == 200
-    assert appt_api.json()["patient_ic_number"] == "990808-14-9999"
-    assert appt_api.json()["patient_phone"] == "+60 19-888 7777"
+    assert appt_api.json()["patient_ic_number"] == "**********9999"
+    assert appt_api.json()["patient_phone"] == "***********7777"
 
-    # EMR view shows IC ONLY (not phone)
+    # Opened EMR view shows FULL IC ONLY (not phone)
     emr_page = client.get("/records/1")
     assert emr_page.status_code == 200
     assert "990808-14-9999" in emr_page.text
     assert "+60 19-888 7777" not in emr_page.text
+    assert "***********7777" not in emr_page.text
 
-    # Doctor appointment & EMR views follow the same rules
+    # Doctor dashboard & appointment views mask IC/Phone; opened EMR shows full IC
     _sign_in_as(client, "doctor1", capsys)
+    doc_dash = client.get("/doctor/dashboard")
+    assert "**********9999" in doc_dash.text
+    assert "***********7777" in doc_dash.text
+    assert "990808-14-9999" not in doc_dash.text
+    assert "+60 19-888 7777" not in doc_dash.text
+
     doc_appt = client.get("/appointments/1")
-    assert "990808-14-9999" in doc_appt.text
-    assert "+60 19-888 7777" in doc_appt.text
+    assert "**********9999" in doc_appt.text
+    assert "***********7777" in doc_appt.text
+    assert "990808-14-9999" not in doc_appt.text
+    assert "+60 19-888 7777" not in doc_appt.text
 
     doc_emr = client.get("/records/1")
     assert "990808-14-9999" in doc_emr.text
     assert "+60 19-888 7777" not in doc_emr.text
+    assert "***********7777" not in doc_emr.text
 
-    # Admin appointment overview also shows IC and Phone
+    # Admin dashboard also shows MASKED IC and Phone only
     _sign_in_as(client, "admin", capsys)
     admin_dash = client.get("/admin/dashboard")
-    assert "990808-14-9999" in admin_dash.text
-    assert "+60 19-888 7777" in admin_dash.text
+    assert "**********9999" in admin_dash.text
+    assert "***********7777" in admin_dash.text
+    assert "990808-14-9999" not in admin_dash.text
+    assert "+60 19-888 7777" not in admin_dash.text

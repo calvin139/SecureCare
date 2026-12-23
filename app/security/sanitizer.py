@@ -55,6 +55,18 @@ def sanitize_phone(value: str | None) -> str:
     return re.sub(r"[^0-9+\-\s()]", "", cleaned)
 
 
+def mask_last4(value: str | None) -> str:
+    """Mask all characters except the last 4 with '*' for dashboard/appointment summaries."""
+    if not value:
+        return "Not set"
+    text = value.strip()
+    if not text:
+        return "Not set"
+    if len(text) <= 4:
+        return "*" * len(text)
+    return ("*" * (len(text) - 4)) + text[-4:]
+
+
 def csv_safe_cell(value: object) -> str:
     """Prevent CSV formula injection (=, +, -, @, tab, CR) in exported reports."""
     text = "" if value is None else str(value)
