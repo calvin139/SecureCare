@@ -18,8 +18,8 @@ class User(Base):
     password_hash = Column(String(255), nullable=False)
     role = Column(String(20), nullable=False, default="patient")  # patient | doctor | nurse | admin
     specialty = Column(String(120), nullable=True)
-    ic_number = Column(String(30), nullable=True)
-    phone = Column(String(30), nullable=True)
+    ic_number = Column(String(30), nullable=False)
+    phone = Column(String(30), nullable=False)
     is_active = Column(Boolean, nullable=False, default=True)
 
     # Brute-force lockout tracking

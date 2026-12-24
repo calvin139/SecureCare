@@ -339,6 +339,7 @@ def register_submit(
     clean_email = sanitize_email(email)
     clean_ic, ic_xss = sanitize_ic_number(ic_number)
     clean_phone = sanitize_phone(phone)
+    _, phone_xss = sanitize_text(phone, max_length=30)
 
     errors: list[str] = []
     if len(clean_name) < 2:
@@ -347,6 +348,9 @@ def register_submit(
         errors.append("Please enter a valid email address.")
     if not is_valid_ic_number(clean_ic):
         errors.append("IC number must be 6 to 20 letters, digits, or hyphens (e.g. 990101-14-5678).")
+    phone_digits = sum(ch.isdigit() for ch in clean_phone)
+    if not clean_phone or phone_digits < 7:
+        errors.append("Please enter a valid phone number (at least 7 digits).")
     if password != confirm_password:
         errors.append("Passwords do not match.")
     errors.extend(validate_password_strength(password, clean_email))
@@ -375,8 +379,8 @@ def register_submit(
     new_user = User(
         full_name=clean_name,
         email=clean_email,
-        ic_number=clean_ic or None,
-        phone=clean_phone or None,
+        ic_number=clean_ic,
+        phone=clean_phone,
         password_hash=hash_password(password),
         role="patient",
         is_active=True,
@@ -385,7 +389,7 @@ def register_submit(
     db.commit()
     db.refresh(new_user)
 
-    if name_xss or ic_xss:
+    if name_xss or ic_xss or phone_xss:
         log_security_event(
             db,
             event_type="XSS_SANITIZED",

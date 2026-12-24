@@ -22,7 +22,7 @@
             <div>
               <p class="font-semibold text-slate-900">{{ case.patient_name }}</p>
               <p class="text-xs text-slate-600 mt-0.5">
-                IC: <span class="font-mono">{{ case.patient_ic_number|mask_last4 }}</span>
+                IC No./ Passport No.: <span class="font-mono">{{ case.patient_ic_number|mask_last4 }}</span>
                 &middot; Phone: {{ case.patient_phone|mask_last4 }}
               </p>
               <p class="text-sm text-slate-600 mt-1">Appointment #{{ case.id }} &middot; Dr. {{ case.doctor_name }}</p>
@@ -54,7 +54,7 @@
           <div class="p-5 flex items-start justify-between gap-3 hover:bg-slate-50/70 transition">
             <div>
               <p class="text-xs text-slate-500">Record #{{ rec.id }} &middot; Patient: <span class="font-semibold text-slate-700">{{ rec.patient.full_name }}</span></p>
-              <p class="text-xs text-slate-500 mt-0.5">Patient IC: <span class="font-mono text-slate-700">{{ rec.patient.ic_number|mask_last4 }}</span></p>
+              <p class="text-xs text-slate-500 mt-0.5">Patient IC No./ Passport No.: <span class="font-mono text-slate-700">{{ rec.patient.ic_number|mask_last4 }}</span></p>
               <p class="text-xs text-slate-500 mt-0.5">Dr. {{ rec.doctor.full_name }} &middot; Updated {{ rec.updated_at|format_utc }}</p>
             </div>
             <a href="/records/{{ rec.id }}" class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium">

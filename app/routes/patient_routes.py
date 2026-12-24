@@ -160,6 +160,12 @@ def book_appointment_page(
     user: User = Depends(require_roles("patient")),
     db: Session = Depends(get_db),
 ):
+    if not user.ic_number or not user.phone:
+        return RedirectResponse(
+            url="/patient/profile?incomplete=1",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+        
     doctors = (
         db.query(User)
         .filter(User.role == "doctor", User.is_active.is_(True))
@@ -186,6 +192,11 @@ def book_appointment_submit(
     if not verify_csrf(request, csrf_token):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
+    if not user.ic_number or not user.phone:
+        return RedirectResponse(
+            url="/patient/profile?incomplete=1",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
     doctors = (
         db.query(User)
         .filter(User.role == "doctor", User.is_active.is_(True))
