@@ -10,7 +10,7 @@
         <h1 class="mt-2 text-2xl font-bold text-slate-900">Medical Record #{{ record.id }}</h1>
         <p class="text-xs text-slate-500 mt-0.5">
           Patient: <span class="font-semibold text-slate-700">{{ record.patient.full_name }}</span>
-          &middot; IC: <span class="font-mono font-semibold text-slate-700">{{ record.patient.ic_number or 'Not set' }}</span>
+          &middot; IC No./ Passport No.: <span class="font-mono font-semibold text-slate-700">{{ record.patient.ic_number or 'Not set' }}</span>
           &middot; Updated {{ record.updated_at|format_utc }}
         </p>
       </div>
