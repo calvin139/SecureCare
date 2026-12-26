@@ -83,11 +83,11 @@ the response withholds all clinical fields and logs a critical event.
 
 ## Nursing Handoff
 
-The nurse portal projects only the scheduled time, patient and doctor display
-names, and intake status for confirmed appointments with a matching
-`nurse_assignments.nurse_id`. The same scope is enforced on detail and write
-requests. Nurse requests to the shared appointment and EMR routes are rejected
-by their role dependency.
+The queue masks IC and phone. Intake details show both for a confirmed
+appointment assigned to the nurse. The server separately checks whether
+the nurse has any confirmed assignment for the record's patient. If so,
+the nurse can read that patient's EMRs, including history, with the full IC
+and no phone. A nurse cannot create or edit an EMR.
 
 `nurse_assignments` holds the current appointment-to-nurse grant. The owning
 doctor assigns an active nurse or removes the grant using a signed CSRF token.
@@ -102,5 +102,5 @@ before checking state. Each change commits with its audit event. The audit
 events carry identity and resource metadata. Nursing note text stays out of
 those events. Rescheduling, cancellation or completion removes the assignment.
 Creating the first EMR requires a confirmed or completed appointment and closes
-nursing access as part of the same transaction. The nurse role has no administrative or diagnosis/prescription
+the assignment for that visit as part of the same transaction. The nurse role has no administrative or diagnosis/prescription
 write permissions.

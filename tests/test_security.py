@@ -381,6 +381,7 @@ def test_nurse_provisioning_is_admin_only_and_deactivation_is_enforced(client, c
     csrf = _extract_csrf(client.get("/register").text)
     form = {
         "full_name": "New Staff", "email": "new-nurse@example.com", "role": "nurse",
+        "ic_number": "P1234567", "phone": "+60 12-345 6789",
         "password": DEMO_PASSWORD, "confirm_password": DEMO_PASSWORD, "csrf_token": csrf,
     }
     assert client.post("/register", data=form, follow_redirects=False).status_code == 303
@@ -806,3 +807,58 @@ def test_patient_profile_ic_phone_and_display_rules(client, capsys):
     assert "***********7777" in admin_dash.text
     assert "990808-14-9999" not in admin_dash.text
     assert "+60 19-888 7777" not in admin_dash.text
+
+
+def test_registration_requires_identity_phone_and_digit(client):
+    form = dict(full_name="Demo Visitor", email="visitor@example.com",
+                ic_number="P1234567", phone="+60 12-345 6789",
+                password=DEMO_PASSWORD, confirm_password=DEMO_PASSWORD)
+    for change in ({"ic_number": ""}, {"phone": ""},
+                   {"password": "LongEnough#ABC", "confirm_password": "LongEnough#ABC"}):
+        token = _extract_csrf(client.get("/register").text)
+        response = client.post("/register", data={**form, **change, "csrf_token": token})
+        assert response.status_code == 400
+        if "password" in change:
+            assert "at least one digit" in response.text
+        with SessionLocal() as db:
+            assert db.query(User).filter_by(email=form["email"]).count() == 0
+    form["csrf_token"] = _extract_csrf(client.get("/register").text)
+    assert client.post("/register", data=form, follow_redirects=False).status_code == 303
+    with SessionLocal() as db:
+        person = db.query(User).filter_by(email=form["email"]).one()
+        assert person.role == "patient" and person.ic_number == "P1234567"
+
+
+def test_profile_preserves_name_and_email(client, capsys):
+    _sign_in_as(client, "patient1", capsys)
+    token = _extract_csrf(client.get("/patient/profile").text)
+    response = client.post("/patient/profile", data=dict(
+        csrf_token=token, ic_number="P7654321", phone="0123456789",
+        full_name="Other Name", email="other@example.com"))
+    assert response.status_code == 200
+    with SessionLocal() as db:
+        person = db.query(User).filter_by(email="patient1@securecare.local").one()
+        assert (person.full_name, person.ic_number, person.phone) == ("Alice Tan", "P7654321", "0123456789")
+
+
+def test_prior_emr_access_ends_after_last_assignment(client, capsys):
+    _sign_in_as(client, "nurse1", capsys)
+    for path in ("/records/1", "/api/records/1"):
+        assert client.get(path).status_code == 200
+    import httpx
+    cookies = httpx.Cookies(client.cookies)
+    _sign_in_as(client, "doctor2", capsys)
+    path = "/doctor/appointments/3/record/new"
+    token = _extract_csrf(client.get(path).text)
+    response = client.post(path, data=dict(csrf_token=token, diagnosis="Sample finding",
+                           prescription="Demo only"), follow_redirects=False)
+    assert response.status_code == 303
+    with SessionLocal() as db:
+        assert db.get(Appointment, 3).status == "completed"
+        new_id = db.query(MedicalRecord).filter_by(appointment_id=3).one().id
+    client.cookies = cookies
+    assert client.get("/nurse/dashboard").status_code == 200
+    assert client.get("/nurse/appointments/3").status_code == 404
+    for rid in (1, new_id):
+        for prefix in ("/records/", "/api/records/"):
+            assert client.get(prefix + str(rid)).status_code == 403

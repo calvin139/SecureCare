@@ -1,0 +1,19 @@
+reg 200 http://127.0.0.1:8154/register
+ 200 http://127.0.0.1:8154/login
+profile 200 http://127.0.0.1:8154/patient/profile
+ 200 http://127.0.0.1:8154/login
+queue 200 http://127.0.0.1:8154/nurse/dashboard
+emr 200 http://127.0.0.1:8154/records/1
+ 200 http://127.0.0.1:8154/nurse/appointments/3
+ 200 http://127.0.0.1:8154/login
+handoff 200 http://127.0.0.1:8154/appointments/3
+ 200 http://127.0.0.1:8154/login
+denial 404 http://127.0.0.1:8154/nurse/appointments/3
+ 200 http://127.0.0.1:8154/login
+audit 200 http://127.0.0.1:8154/admin/audit-logs?event_type=NURSING_ACCESS_BLOCKED
+admin 403 http://127.0.0.1:8154/records/1
+ 200 http://127.0.0.1:8154/doctor/appointments/3/record/new
+http://127.0.0.1:8154/records/3?saved=1
+closed 200 http://127.0.0.1:8154/nurse/dashboard
+revoked 403 http://127.0.0.1:8154/records/1
+patient 200 http://127.0.0.1:8154/records/3

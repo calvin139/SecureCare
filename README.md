@@ -16,7 +16,7 @@ SecureCare is a defense-in-depth clinic appointment and Electronic Medical Recor
 2. **Strict RBAC & Anti-IDOR Ownership Checks**
    - Role isolation for `patient`, `doctor`, `nurse`, and `admin` portals.
    - Per-record ownership checks returning `HTTP 403 Forbidden` when accessing another user's appointment or EMR (`/appointments/{id}`, `/records/{id}`, `/api/...`).
-   - Least privilege keeps medical records outside the nurse and administrator roles. Nursing access is scoped to confirmed appointments assigned by their doctor.
+   - Nurses may read EMRs only for patients with a confirmed visit assigned to them. Administrators cannot open EMRs.
 3. **AES-256-GCM Encryption at Rest**
    - `diagnosis`, `prescription`, and `clinical_notes` are encrypted using `AESGCM` with a 256-bit key (`SECURECARE_AES_KEY`), fresh 96-bit nonces, and per-patient Additional Authenticated Data (AAD).
 4. **SQLi & XSS Defense-in-Depth**
@@ -51,7 +51,7 @@ local use with the synthetic seed data.
 
 1. The administrator creates nurse accounts in **Users & Lockouts**. Public registration creates patient accounts.
 2. The doctor opens one of their appointments, confirms it, and uses **Nursing Handoff** to assign an active nurse. Selecting **Unassigned** removes access. Reassignment replaces the previous nurse's access.
-3. The assigned nurse opens the case from **Nursing Queue** and submits one intake note of up to 1,000 characters. The queue shows the patient name, doctor name, scheduled time, and submission status. Nurse pages exclude contact details and the clinical record.
+3. The assigned nurse opens the case from **Nursing Queue** and submits one intake note of up to 1,000 characters. The queue shows the patient name, doctor name, scheduled time, and submission status. The queue masks IC and phone. Intake shows both in full. The read-only EMR includes the IC and omits the phone.
 4. The appointment doctor reads the decrypted handoff on the appointment page. Reassignment preserves the handoff, including the submitting nurse and timestamp. Closing or rescheduling a visit removes the assignment. A subsequent confirmation requires the doctor to assign a nurse again.
 5. The administrator filters **Security Audit Logs** for `NURSE_ASSIGNED`, `NURSE_ASSIGNMENT_REVOKED`, `NURSING_CASE_VIEWED`, `NURSING_INTAKE_SUBMITTED`, `NURSING_INTAKE_VIEWED`, `NURSING_ACCESS_BLOCKED`, or `CSRF_BLOCKED`.
 

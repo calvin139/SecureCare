@@ -346,7 +346,7 @@ def register_submit(
         errors.append("Full name must be at least 2 characters.")
     if not is_valid_email(clean_email):
         errors.append("Please enter a valid email address.")
-    if not is_valid_ic_number(clean_ic):
+    if not clean_ic or not is_valid_ic_number(clean_ic):
         errors.append("IC number must be 6 to 20 letters, digits, or hyphens (e.g. 990101-14-5678).")
     phone_digits = sum(ch.isdigit() for ch in clean_phone)
     if not clean_phone or phone_digits < 7:
