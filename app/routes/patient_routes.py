@@ -13,6 +13,7 @@ from app.security.auth import ensure_utc, verify_csrf
 from app.security.rbac import require_roles, verify_appointment_ownership
 from app.security.sanitizer import (
     is_valid_ic_number,
+    is_valid_phone,
     sanitize_ic_number,
     sanitize_phone,
     sanitize_text,
@@ -96,8 +97,7 @@ def patient_profile_submit(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
 
     clean_ic, ic_xss = sanitize_ic_number(ic_number)
-    _, phone_xss = sanitize_text(phone, max_length=30)
-    clean_phone = sanitize_phone(phone)
+    clean_phone, phone_xss = sanitize_phone(phone)
 
     errors: list[str] = []
     if not clean_ic:
@@ -105,8 +105,7 @@ def patient_profile_submit(
     elif not is_valid_ic_number(clean_ic):
         errors.append("IC number must be 6 to 20 letters, digits, or hyphens (e.g. 990101-14-5678).")
 
-    digits_count = sum(ch.isdigit() for ch in clean_phone)
-    if not clean_phone or digits_count < 7:
+    if not is_valid_phone(clean_phone):
         errors.append("Please enter a valid phone number (at least 7 digits).")
 
     if errors:

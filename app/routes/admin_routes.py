@@ -11,7 +11,9 @@ from app.security.audit import log_security_event
 from app.security.auth import is_account_locked, lock_user, revoke_user_access, verify_csrf
 from app.security.passwords import hash_password, validate_password_strength
 from app.security.rbac import require_roles
-from app.security.sanitizer import csv_safe_cell, is_valid_email, sanitize_email, sanitize_phone, sanitize_text
+from app.security.sanitizer import (
+    csv_safe_cell, is_valid_email, is_valid_phone, sanitize_email, sanitize_phone, sanitize_text,
+)
 from app.web import render_template
 
 router = APIRouter()
@@ -129,13 +131,15 @@ def admin_create_user(
     clean_email = sanitize_email(email)
     clean_role = role.strip().lower()
     clean_specialty, _ = sanitize_text(specialty, max_length=120)
-    clean_phone = sanitize_phone(phone)
+    clean_phone, _ = sanitize_phone(phone)
 
     errors: list[str] = []
     if len(clean_name) < 2:
         errors.append("Full name must be at least 2 characters.")
     if not is_valid_email(clean_email):
         errors.append("Valid email address is required.")
+    if phone.strip() and not is_valid_phone(clean_phone):
+        errors.append("Please enter a valid phone number (at least 7 digits).")
     if clean_role not in ALLOWED_ROLES:
         errors.append("Invalid role selected.")
     if db.query(User).filter(User.email == clean_email).first():
