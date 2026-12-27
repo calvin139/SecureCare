@@ -31,6 +31,7 @@ from app.security.passwords import (
 from app.security.sanitizer import (
     is_valid_email,
     is_valid_ic_number,
+    is_valid_phone,
     sanitize_email,
     sanitize_ic_number,
     sanitize_phone,
@@ -338,18 +339,16 @@ def register_submit(
     clean_name, name_xss = sanitize_text(full_name, max_length=120)
     clean_email = sanitize_email(email)
     clean_ic, ic_xss = sanitize_ic_number(ic_number)
-    clean_phone = sanitize_phone(phone)
-    _, phone_xss = sanitize_text(phone, max_length=30)
+    clean_phone, phone_xss = sanitize_phone(phone)
 
     errors: list[str] = []
     if len(clean_name) < 2:
         errors.append("Full name must be at least 2 characters.")
     if not is_valid_email(clean_email):
         errors.append("Please enter a valid email address.")
-    if not clean_ic or not is_valid_ic_number(clean_ic):
+    if not is_valid_ic_number(clean_ic):
         errors.append("IC number must be 6 to 20 letters, digits, or hyphens (e.g. 990101-14-5678).")
-    phone_digits = sum(ch.isdigit() for ch in clean_phone)
-    if not clean_phone or phone_digits < 7:
+    if not is_valid_phone(clean_phone):
         errors.append("Please enter a valid phone number (at least 7 digits).")
     if password != confirm_password:
         errors.append("Passwords do not match.")

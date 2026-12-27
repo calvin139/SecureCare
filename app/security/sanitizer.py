@@ -34,25 +34,32 @@ def is_valid_email(email: str | None) -> bool:
     return bool(EMAIL_REGEX.match(email))
 
 
-IC_REGEX = re.compile(r"^[A-Za-z0-9\-]{6,20}$")
+IC_REGEX = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+# Allow a country prefix and an optional parenthesised area code.
+PHONE_REGEX = re.compile(r"(?:\+[0-9]+[ -]?)?(?:\([0-9]+\)[ -]?)?[0-9]+(?:[ -][0-9]+)*")
 
 
 def sanitize_ic_number(value: str | None) -> tuple[str, bool]:
     cleaned, was_stripped = sanitize_text(value, max_length=30)
-    normalized = re.sub(r"[^A-Za-z0-9\-]", "", cleaned).upper()
-    return normalized, was_stripped
+    return cleaned.upper() if cleaned.isascii() else cleaned, was_stripped
 
 
 def is_valid_ic_number(ic: str | None) -> bool:
-    """Return True when empty or matching standard alphanumeric/hyphenated IC formats."""
-    if not ic:
-        return True
-    return bool(IC_REGEX.match(ic))
+    """Require nonempty alphanumeric groups separated by single hyphens."""
+    return bool(ic and 6 <= len(ic) <= 20 and IC_REGEX.fullmatch(ic))
 
 
-def sanitize_phone(value: str | None) -> str:
-    cleaned, _ = sanitize_text(value, max_length=30)
-    return re.sub(r"[^0-9+\-\s()]", "", cleaned)
+def sanitize_phone(value: str | None) -> tuple[str, bool]:
+    # Keep invalid characters for validation instead of silently changing the number.
+    return sanitize_text(value, max_length=31)
+
+
+def is_valid_phone(phone: str) -> bool:
+    return (
+        7 <= len(phone) <= 30
+        and PHONE_REGEX.fullmatch(phone) is not None
+        and sum(ch.isdigit() for ch in phone) >= 7
+    )
 
 
 def mask_last4(value: str | None) -> str:
